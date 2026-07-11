@@ -20,10 +20,12 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass
-from dataclasses import field
+from datetime import UTC
 from datetime import datetime
 from enum import Enum
+from time import perf_counter
 from typing import Any
+from typing import Self
 
 from .base import BaseComponent
 
@@ -33,6 +35,9 @@ from .base import BaseComponent
 
 
 class EngineState(Enum):
+    """
+    Engine lifecycle state.
+    """
 
     CREATED = "created"
 
@@ -52,12 +57,34 @@ class EngineState(Enum):
 
 
 # ==============================================================================
+# ENGINE HEALTH
+# ==============================================================================
+
+
+class EngineHealth(Enum):
+    """
+    Engine operational health status.
+    """
+
+    HEALTHY = "healthy"
+
+    DEGRADED = "degraded"
+
+    FAILED = "failed"
+
+    DISPOSED = "disposed"
+
+
+# ==============================================================================
 # ENGINE METRICS
 # ==============================================================================
 
 
 @dataclass(slots=True)
 class EngineMetrics:
+    """
+    Runtime execution metrics for an engine.
+    """
 
     executions: int = 0
 
@@ -67,9 +94,32 @@ class EngineMetrics:
 
     total_runtime: float = 0.0
 
+    last_runtime: float | None = None
+
+    min_runtime: float | None = None
+
+    max_runtime: float | None = None
+
     last_started: datetime | None = None
 
     last_finished: datetime | None = None
+
+    def record_runtime(
+        self,
+        runtime: float,
+    ) -> None:
+        """
+        Record a completed execution runtime.
+        """
+
+        self.last_runtime = runtime
+        self.total_runtime += runtime
+
+        if self.min_runtime is None or runtime < self.min_runtime:
+            self.min_runtime = runtime
+
+        if self.max_runtime is None or runtime > self.max_runtime:
+            self.max_runtime = runtime
 
 
 # ==============================================================================
@@ -84,6 +134,59 @@ class BaseEngine(BaseComponent):
     All framework engines inherit from this class.
     """
 
+    _ALLOWED_TRANSITIONS: dict[EngineState, frozenset[EngineState]] = {
+        EngineState.CREATED: frozenset(
+            {
+                EngineState.INITIALIZED,
+                EngineState.DISPOSED,
+            }
+        ),
+        EngineState.INITIALIZED: frozenset(
+            {
+                EngineState.STARTING,
+                EngineState.STOPPED,
+                EngineState.FAILED,
+                EngineState.DISPOSED,
+            }
+        ),
+        EngineState.STARTING: frozenset(
+            {
+                EngineState.RUNNING,
+                EngineState.FAILED,
+                EngineState.DISPOSED,
+            }
+        ),
+        EngineState.RUNNING: frozenset(
+            {
+                EngineState.STOPPING,
+                EngineState.FAILED,
+                EngineState.DISPOSED,
+            }
+        ),
+        EngineState.STOPPING: frozenset(
+            {
+                EngineState.STOPPED,
+                EngineState.FAILED,
+                EngineState.DISPOSED,
+            }
+        ),
+        EngineState.STOPPED: frozenset(
+            {
+                EngineState.STARTING,
+                EngineState.FAILED,
+                EngineState.DISPOSED,
+            }
+        ),
+        EngineState.FAILED: frozenset(
+            {
+                EngineState.STARTING,
+                EngineState.RUNNING,
+                EngineState.DISPOSED,
+            }
+        ),
+        EngineState.DISPOSED: frozenset(),
+    }
+
     def __init__(
         self,
         *,
@@ -97,15 +200,17 @@ class BaseEngine(BaseComponent):
         self._metrics = EngineMetrics()
 
         self._last_error: Exception | None = None
-        # ==============================================================================
-# PROPERTIES
-# ==============================================================================
+
+    # ==============================================================================
+    # PROPERTIES
+    # ==============================================================================
 
     @property
     def state(self) -> EngineState:
         """
         Current engine state.
         """
+
         return self._state
 
     # --------------------------------------------------------------------------
@@ -115,7 +220,38 @@ class BaseEngine(BaseComponent):
         """
         Runtime metrics.
         """
+
         return self._metrics
+
+    # --------------------------------------------------------------------------
+
+    @property
+    def logger(self) -> Any | None:
+        """
+        Optional logger registered in ApplicationContext.
+        """
+
+        return self.context.resolve_or_none("logger")
+
+    # --------------------------------------------------------------------------
+
+    @property
+    def config(self) -> Any | None:
+        """
+        Optional configuration service registered in ApplicationContext.
+        """
+
+        return self.context.resolve_or_none("config")
+
+    # --------------------------------------------------------------------------
+
+    @property
+    def metrics_provider(self) -> Any | None:
+        """
+        Optional metrics provider registered in ApplicationContext.
+        """
+
+        return self.context.resolve_or_none("metrics")
 
     # --------------------------------------------------------------------------
 
@@ -124,6 +260,7 @@ class BaseEngine(BaseComponent):
         """
         Last execution error.
         """
+
         return self._last_error
 
     # --------------------------------------------------------------------------
@@ -133,6 +270,7 @@ class BaseEngine(BaseComponent):
         """
         True if engine is running.
         """
+
         return self._state is EngineState.RUNNING
 
     # --------------------------------------------------------------------------
@@ -142,12 +280,12 @@ class BaseEngine(BaseComponent):
         """
         True if engine has been initialized.
         """
+
         return self._state is not EngineState.CREATED
 
-
-# ==============================================================================
-# LIFECYCLE
-# ==============================================================================
+    # ==============================================================================
+    # LIFECYCLE
+    # ==============================================================================
 
     def initialize(self) -> None:
         """
@@ -157,13 +295,17 @@ class BaseEngine(BaseComponent):
         if self._state is not EngineState.CREATED:
             return
 
+        self._log_lifecycle("initialize:start")
+
         self.before_initialize()
 
         super().initialize()
 
-        self._state = EngineState.INITIALIZED
+        self._transition_to(EngineState.INITIALIZED)
 
         self.after_initialize()
+
+        self._log_lifecycle("initialize:complete")
 
     # --------------------------------------------------------------------------
 
@@ -178,15 +320,19 @@ class BaseEngine(BaseComponent):
         if self._state is EngineState.RUNNING:
             return
 
-        self._state = EngineState.STARTING
+        self._log_lifecycle("start:start")
 
-        self._metrics.last_started = datetime.utcnow()
+        self._transition_to(EngineState.STARTING)
+
+        self._metrics.last_started = datetime.now(UTC)
 
         self.before_start()
 
-        self._state = EngineState.RUNNING
+        self._transition_to(EngineState.RUNNING)
 
         self.after_start()
+
+        self._log_lifecycle("start:complete")
 
     # --------------------------------------------------------------------------
 
@@ -198,15 +344,19 @@ class BaseEngine(BaseComponent):
         if self._state is not EngineState.RUNNING:
             return
 
-        self._state = EngineState.STOPPING
+        self._log_lifecycle("stop:start")
+
+        self._transition_to(EngineState.STOPPING)
 
         self.before_stop()
 
-        self._metrics.last_finished = datetime.utcnow()
+        self._metrics.last_finished = datetime.now(UTC)
 
-        self._state = EngineState.STOPPED
+        self._transition_to(EngineState.STOPPED)
 
         self.after_stop()
+
+        self._log_lifecycle("stop:complete")
 
     # --------------------------------------------------------------------------
 
@@ -215,49 +365,45 @@ class BaseEngine(BaseComponent):
         Shutdown engine.
         """
 
+        if self._state is EngineState.DISPOSED:
+            return
+
+        self._log_lifecycle("shutdown:start")
+
+        self.before_shutdown()
+
         if self.is_running:
             self.stop()
 
         super().shutdown()
 
+        self.after_shutdown()
 
-# ==============================================================================
-# EXECUTION
-# ==============================================================================
-
-    def run(
-        self,
-        *args: Any,
-        **kwargs: Any,
-    ) -> Any:
-        """
-        Execute engine.
-        """
-
-        self.start()
-
-        return self.execute(
-            *args,
-            **kwargs,
-        )
+        self._log_lifecycle("shutdown:complete")
 
     # --------------------------------------------------------------------------
 
-    @abstractmethod
-    def execute(
-        self,
-        *args: Any,
-        **kwargs: Any,
-    ) -> Any:
+    def dispose(self) -> None:
         """
-        Main engine implementation.
+        Release engine resources.
         """
-        raise NotImplementedError
-    from time import perf_counter
 
-# ==============================================================================
-# EXECUTION PIPELINE
-# ==============================================================================
+        if self.is_disposed:
+            return
+
+        self._log_lifecycle("dispose:start")
+
+        self.shutdown()
+
+        self._transition_to(EngineState.DISPOSED)
+
+        self._disposed = True
+
+        self._log_lifecycle("dispose:complete")
+
+    # ==============================================================================
+    # EXECUTION PIPELINE
+    # ==============================================================================
 
     def run(
         self,
@@ -280,39 +426,65 @@ class BaseEngine(BaseComponent):
         self._metrics.executions += 1
 
         try:
-
             result = self.execute(
                 *args,
                 **kwargs,
             )
 
             self._metrics.success += 1
+            self._last_error = None
 
             self.after_execute(result)
 
             return result
 
         except Exception as exc:
-
-            self._metrics.failed += 1
-
-            self._last_error = exc
-
-            self._state = EngineState.FAILED
-
-            self.on_error(exc)
+            self.handle_exception(exc)
 
             raise
 
         finally:
-
             runtime = perf_counter() - start_time
 
-            self._metrics.total_runtime += runtime
+            self._metrics.record_runtime(runtime)
+            self._record_metrics_provider(runtime)
 
-# ==============================================================================
-# EXECUTION HOOKS
-# ==============================================================================
+    # --------------------------------------------------------------------------
+
+    @abstractmethod
+    def execute(
+        self,
+        *args: Any,
+        **kwargs: Any,
+    ) -> Any:
+        """
+        Main engine implementation.
+        """
+
+        raise NotImplementedError
+
+    # --------------------------------------------------------------------------
+
+    def handle_exception(
+        self,
+        exception: Exception,
+    ) -> None:
+        """
+        Apply the centralized exception strategy.
+        """
+
+        self._metrics.failed += 1
+
+        self._last_error = exception
+
+        if self._state is not EngineState.FAILED:
+            self._transition_to(EngineState.FAILED)
+
+        self.on_error(exception)
+
+    # ==============================================================================
+    # EXECUTION HOOKS
+    # ==============================================================================
 
     def before_execute(
         self,
@@ -325,7 +497,7 @@ class BaseEngine(BaseComponent):
 
         pass
 
-    # -------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     def after_execute(
         self,
@@ -337,7 +509,7 @@ class BaseEngine(BaseComponent):
 
         pass
 
-    # -------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     def on_error(
         self,
@@ -349,33 +521,81 @@ class BaseEngine(BaseComponent):
 
         pass
 
-# ==============================================================================
-# METRICS
-# ==============================================================================
+    # --------------------------------------------------------------------------
+
+    def before_start(self) -> None:
+        """
+        Called before engine start.
+        """
+
+        pass
+
+    # --------------------------------------------------------------------------
+
+    def after_start(self) -> None:
+        """
+        Called after engine start.
+        """
+
+        pass
+
+    # --------------------------------------------------------------------------
+
+    def before_stop(self) -> None:
+        """
+        Called before engine stop.
+        """
+
+        pass
+
+    # --------------------------------------------------------------------------
+
+    def after_stop(self) -> None:
+        """
+        Called after engine stop.
+        """
+
+        pass
+
+    # ==============================================================================
+    # METRICS
+    # ==============================================================================
 
     @property
     def execution_count(self) -> int:
+        """
+        Number of execution attempts.
+        """
 
         return self._metrics.executions
 
-    # -------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     @property
     def success_count(self) -> int:
+        """
+        Number of successful executions.
+        """
 
         return self._metrics.success
 
-    # -------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     @property
     def failure_count(self) -> int:
+        """
+        Number of failed executions.
+        """
 
         return self._metrics.failed
 
-    # -------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     @property
     def success_rate(self) -> float:
+        """
+        Success rate as a percentage.
+        """
 
         if self.execution_count == 0:
             return 0.0
@@ -385,10 +605,13 @@ class BaseEngine(BaseComponent):
             / self.execution_count
         ) * 100.0
 
-    # -------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     @property
     def average_runtime(self) -> float:
+        """
+        Average execution runtime in seconds.
+        """
 
         if self.execution_count == 0:
             return 0.0
@@ -398,24 +621,50 @@ class BaseEngine(BaseComponent):
             / self.execution_count
         )
 
-# ==============================================================================
-# STATUS
-# ==============================================================================
+    # ==============================================================================
+    # STATUS
+    # ==============================================================================
 
     @property
     def healthy(self) -> bool:
+        """
+        True when the engine is not failed or disposed.
+        """
 
-        return self._state is not EngineState.FAILED
+        return self.health_status is EngineHealth.HEALTHY
 
-    # -------------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     @property
     def failed(self) -> bool:
+        """
+        True when the engine is failed.
+        """
 
         return self._state is EngineState.FAILED
+
+    # --------------------------------------------------------------------------
+
+    @property
+    def health_status(self) -> EngineHealth:
+        """
+        Rich engine health status.
+        """
+
+        if self.is_disposed or self._state is EngineState.DISPOSED:
+            return EngineHealth.DISPOSED
+
+        if self._state is EngineState.FAILED:
+            return EngineHealth.FAILED
+
+        if not self.is_enabled:
+            return EngineHealth.DEGRADED
+
+        return EngineHealth.HEALTHY
+
     # ==============================================================================
-# RETRY
-# ==============================================================================
+    # RETRY
+    # ==============================================================================
 
     def retry(
         self,
@@ -426,17 +675,17 @@ class BaseEngine(BaseComponent):
         Retry last operation.
         """
 
-        self._state = EngineState.RUNNING
+        if self._state is EngineState.FAILED:
+            self._transition_to(EngineState.RUNNING)
 
         return self.run(
             *args,
             **kwargs,
         )
 
-
-# ==============================================================================
-# HEALTH
-# ==============================================================================
+    # ==============================================================================
+    # HEALTH
+    # ==============================================================================
 
     @property
     def health(self) -> dict[str, Any]:
@@ -446,6 +695,7 @@ class BaseEngine(BaseComponent):
 
         return {
             "healthy": self.healthy,
+            "status": self.health_status.value,
             "state": self._state.value,
             "initialized": self.is_initialized,
             "running": self.is_running,
@@ -453,10 +703,9 @@ class BaseEngine(BaseComponent):
             "disposed": self.is_disposed,
         }
 
-
-# ==============================================================================
-# SNAPSHOT
-# ==============================================================================
+    # ==============================================================================
+    # SNAPSHOT
+    # ==============================================================================
 
     def snapshot(self) -> dict[str, Any]:
         """
@@ -464,33 +713,33 @@ class BaseEngine(BaseComponent):
         """
 
         return {
+            "id": self.id,
             "engine": self.name,
+            "name": self.name,
+            "version": self.version,
             "state": self._state.value,
-            "metrics": {
-                "executions": self.execution_count,
-                "success": self.success_count,
-                "failed": self.failure_count,
-                "success_rate": self.success_rate,
-                "average_runtime": self.average_runtime,
-                "total_runtime": self._metrics.total_runtime,
-                "last_started": (
-                    self._metrics.last_started.isoformat()
-                    if self._metrics.last_started
-                    else None
-                ),
-                "last_finished": (
-                    self._metrics.last_finished.isoformat()
-                    if self._metrics.last_finished
-                    else None
-                ),
-            },
+            "health_status": self.health_status.value,
+            "enabled": self.is_enabled,
+            "initialized": self.is_initialized,
+            "running": self.is_running,
+            "disposed": self.is_disposed,
+            "created_at": self.created_at.isoformat(),
+            "updated_at": self.updated_at.isoformat(),
+            "metrics": self._metrics_to_dict(),
             "health": self.health,
+            "last_error": (
+                {
+                    "type": self._last_error.__class__.__name__,
+                    "message": str(self._last_error),
+                }
+                if self._last_error
+                else None
+            ),
         }
 
-
-# ==============================================================================
-# RESET
-# ==============================================================================
+    # ==============================================================================
+    # RESET
+    # ==============================================================================
 
     def reset_metrics(self) -> None:
         """
@@ -501,27 +750,78 @@ class BaseEngine(BaseComponent):
 
         self._last_error = None
 
-
-# ==============================================================================
-# STATE MANAGEMENT
-# ==============================================================================
+    # ==============================================================================
+    # STATE MANAGEMENT
+    # ==============================================================================
 
     def change_state(
+        self,
+        state: EngineState | str,
+    ) -> None:
+        """
+        Change engine state after validating the transition.
+        """
+
+        self._transition_to(
+            self._coerce_state(state)
+        )
+
+    # --------------------------------------------------------------------------
+
+    def can_transition_to(
+        self,
+        state: EngineState | str,
+    ) -> bool:
+        """
+        Return whether the engine can transition to the target state.
+        """
+
+        target = self._coerce_state(state)
+
+        return target in self._ALLOWED_TRANSITIONS[self._state]
+
+    # --------------------------------------------------------------------------
+
+    def _transition_to(
         self,
         state: EngineState,
     ) -> None:
         """
-        Change engine state.
+        Validate and apply an engine state transition.
         """
+
+        if state is self._state:
+            return
+
+        if not self.can_transition_to(state):
+            raise ValueError(
+                f"Invalid engine state transition: "
+                f"{self._state.value} -> {state.value}"
+            )
 
         self._state = state
 
         self.touch()
+        self._log_lifecycle(f"state:{state.value}")
 
+    # --------------------------------------------------------------------------
 
-# ==============================================================================
-# SERIALIZATION
-# ==============================================================================
+    @staticmethod
+    def _coerce_state(
+        state: EngineState | str,
+    ) -> EngineState:
+        """
+        Convert a string state value into EngineState.
+        """
+
+        if isinstance(state, EngineState):
+            return state
+
+        return EngineState(state)
+
+    # ==============================================================================
+    # SERIALIZATION
+    # ==============================================================================
 
     def to_dict(self) -> dict[str, Any]:
         """
@@ -533,22 +833,311 @@ class BaseEngine(BaseComponent):
         data.update(
             {
                 "engine_state": self._state.value,
-                "metrics": {
-                    "executions": self.execution_count,
-                    "success": self.success_count,
-                    "failed": self.failure_count,
-                    "success_rate": self.success_rate,
-                    "average_runtime": self.average_runtime,
-                },
+                "metrics": self._metrics_to_dict(),
             }
         )
 
         return data
 
+    # --------------------------------------------------------------------------
 
-# ==============================================================================
-# REPRESENTATION
-# ==============================================================================
+    def model_dump(self) -> dict[str, Any]:
+        """
+        Return a Pydantic-compatible serialized model dictionary.
+        """
+
+        return self.to_dict()
+
+    # --------------------------------------------------------------------------
+
+    @classmethod
+    def from_dict(
+        cls,
+        data: dict[str, Any],
+    ) -> Self:
+        """
+        Create engine from dictionary.
+        """
+
+        instance = super().from_dict(data)
+
+        instance._state = cls._coerce_state(
+            data.get(
+                "engine_state",
+                EngineState.CREATED.value,
+            )
+        )
+
+        instance._metrics = cls._metrics_from_dict(
+            data.get("metrics", {})
+        )
+
+        instance._last_error = None
+
+        return instance
+
+    # --------------------------------------------------------------------------
+
+    def to_yaml(self) -> str:
+        """
+        Serialize engine to YAML.
+        """
+
+        return super().to_yaml()
+
+    # --------------------------------------------------------------------------
+
+    @classmethod
+    def from_yaml(
+        cls,
+        value: str,
+    ) -> Self:
+        """
+        Deserialize engine from YAML.
+        """
+
+        import json
+
+        data = cls._read_serialized_mapping(value, "yaml")
+
+        if not isinstance(data, dict):
+            data = json.loads(value)
+
+        return cls.from_dict(data)
+
+    # --------------------------------------------------------------------------
+
+    def to_pickle(self) -> bytes:
+        """
+        Serialize engine to pickle bytes.
+        """
+
+        return super().to_pickle()
+
+    # --------------------------------------------------------------------------
+
+    @classmethod
+    def from_pickle(
+        cls,
+        value: bytes,
+    ) -> Self:
+        """
+        Deserialize engine from pickle bytes.
+        """
+
+        import pickle
+
+        data = pickle.loads(value)
+
+        return cls.from_dict(data)
+
+    # --------------------------------------------------------------------------
+
+    @staticmethod
+    def _read_serialized_mapping(
+        value: str,
+        format_name: str,
+    ) -> dict[str, Any]:
+        """
+        Read a mapping serialized by BaseComponent helpers.
+        """
+
+        if format_name == "yaml":
+            try:
+                import yaml
+
+                return yaml.safe_load(value) or {}
+
+            except ModuleNotFoundError:
+                return BaseComponent._from_simple_yaml(value)
+
+        raise ValueError(f"Unsupported format: {format_name}")
+
+    # --------------------------------------------------------------------------
+
+    def _metrics_to_dict(self) -> dict[str, Any]:
+        """
+        Serialize engine metrics.
+        """
+
+        return {
+            "executions": self.execution_count,
+            "success": self.success_count,
+            "failed": self.failure_count,
+            "success_rate": self.success_rate,
+            "average_runtime": self.average_runtime,
+            "total_runtime": self._metrics.total_runtime,
+            "last_runtime": self._metrics.last_runtime,
+            "min_runtime": self._metrics.min_runtime,
+            "max_runtime": self._metrics.max_runtime,
+            "last_started": (
+                self._metrics.last_started.isoformat()
+                if self._metrics.last_started
+                else None
+            ),
+            "last_finished": (
+                self._metrics.last_finished.isoformat()
+                if self._metrics.last_finished
+                else None
+            ),
+        }
+
+    # --------------------------------------------------------------------------
+
+    def _log_lifecycle(
+        self,
+        event: str,
+    ) -> None:
+        """
+        Emit a lifecycle log message if a logger is available.
+        """
+
+        logger = self.logger
+
+        if logger is None:
+            return
+
+        message = (
+            f"Engine {self.name} lifecycle event: "
+            f"{event} ({self._state.value})"
+        )
+
+        log_method = getattr(
+            logger,
+            "info",
+            None,
+        ) or getattr(
+            logger,
+            "debug",
+            None,
+        )
+
+        if not callable(log_method):
+            return
+
+        try:
+            log_method(message)
+
+        except Exception:
+            return
+
+    # --------------------------------------------------------------------------
+
+    def _record_metrics_provider(
+        self,
+        runtime: float,
+    ) -> None:
+        """
+        Publish execution metrics to an optional provider.
+        """
+
+        provider = self.metrics_provider
+
+        if provider is None:
+            return
+
+        payload = {
+            "engine": self.name,
+            "state": self._state.value,
+            "health_status": self.health_status.value,
+            "runtime": runtime,
+            "success": self._last_error is None,
+            "executions": self.execution_count,
+            "success_count": self.success_count,
+            "failure_count": self.failure_count,
+        }
+
+        self._call_metrics_provider(
+            provider,
+            "record_engine_run",
+            payload,
+        )
+        self._call_metrics_provider(
+            provider,
+            "record_runtime",
+            self.name,
+            runtime,
+        )
+        self._call_metrics_provider(
+            provider,
+            "observe",
+            "engine.runtime",
+            runtime,
+            payload,
+        )
+        self._call_metrics_provider(
+            provider,
+            "increment",
+            "engine.executions",
+            1,
+            payload,
+        )
+
+    # --------------------------------------------------------------------------
+
+    @staticmethod
+    def _call_metrics_provider(
+        provider: Any,
+        method_name: str,
+        *args: Any,
+    ) -> None:
+        """
+        Call a metrics provider method when it exists.
+        """
+
+        method = getattr(
+            provider,
+            method_name,
+            None,
+        )
+
+        if not callable(method):
+            return
+
+        try:
+            method(*args)
+
+        except TypeError:
+            try:
+                method(*args[:1])
+
+            except Exception:
+                return
+
+        except Exception:
+            return
+
+    # --------------------------------------------------------------------------
+
+    @staticmethod
+    def _metrics_from_dict(
+        data: dict[str, Any],
+    ) -> EngineMetrics:
+        """
+        Deserialize engine metrics.
+        """
+
+        metrics = EngineMetrics()
+
+        metrics.executions = data.get("executions", 0)
+        metrics.success = data.get("success", 0)
+        metrics.failed = data.get("failed", 0)
+        metrics.total_runtime = data.get("total_runtime", 0.0)
+        metrics.last_runtime = data.get("last_runtime")
+        metrics.min_runtime = data.get("min_runtime")
+        metrics.max_runtime = data.get("max_runtime")
+
+        if last_started := data.get("last_started"):
+            metrics.last_started = datetime.fromisoformat(last_started)
+
+        if last_finished := data.get("last_finished"):
+            metrics.last_finished = datetime.fromisoformat(last_finished)
+
+        return metrics
+
+    # ==============================================================================
+    # REPRESENTATION
+    # ==============================================================================
 
     def __repr__(self) -> str:
 
@@ -566,6 +1155,7 @@ class BaseEngine(BaseComponent):
 
 __all__ = [
     "EngineState",
+    "EngineHealth",
     "EngineMetrics",
     "BaseEngine",
 ]

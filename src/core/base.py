@@ -17,10 +17,16 @@ Python 3.12+
 from __future__ import annotations
 
 from abc import ABC
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field
+from datetime import UTC
 from datetime import datetime
-from uuid import uuid4
+from inspect import currentframe
+from io import BytesIO
 from typing import Any
+from typing import Self
+from uuid import UUID
+from uuid import uuid4
 
 from .context import app_context
 from .validator import validate_not_none
@@ -30,29 +36,56 @@ from .validator import validate_not_none
 # ==============================================================================
 
 
+def _utc_now() -> datetime:
+    """
+    Return the current timezone-aware UTC timestamp.
+    """
+
+    return datetime.now(UTC)
+
+
+def _coerce_uuid(value: UUID | str | None) -> UUID:
+    """
+    Convert legacy string identifiers into UUID objects.
+    """
+
+    if value is None:
+        return uuid4()
+
+    if isinstance(value, UUID):
+        return value
+
+    return UUID(str(value))
+
+
+def _coerce_datetime(value: datetime | str) -> datetime:
+    """
+    Convert legacy ISO timestamp strings into datetime objects.
+    """
+
+    if isinstance(value, datetime):
+        return value
+
+    return datetime.fromisoformat(value)
+
+
 @dataclass(slots=True)
 class ComponentMetadata:
     """
     Metadata attached to every framework component.
     """
 
-    id: str = field(default_factory=lambda: str(uuid4()))
+    id: UUID = field(default_factory=uuid4)
 
     name: str = ""
 
     version: str = "1.0.0"
 
-    created_at: datetime = field(
-        default_factory=datetime.utcnow
-    )
+    created_at: datetime = field(default_factory=_utc_now)
 
-    updated_at: datetime = field(
-        default_factory=datetime.utcnow
-    )
+    updated_at: datetime = field(default_factory=_utc_now)
 
-    tags: set[str] = field(
-        default_factory=set
-    )
+    tags: set[str] = field(default_factory=set)
 
 
 # ==============================================================================
@@ -75,80 +108,129 @@ class BaseComponent(ABC):
             name=name or self.__class__.__name__
         )
 
-    # ------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     @property
     def id(self) -> str:
-        return self._metadata.id
+        """
+        Component identifier as a string for backward compatibility.
+        """
+
+        return str(self._metadata.id)
 
     @property
     def name(self) -> str:
+        """
+        Component display name.
+        """
+
         return self._metadata.name
 
     @property
     def version(self) -> str:
+        """
+        Component version.
+        """
+
         return self._metadata.version
 
     @property
     def created_at(self) -> datetime:
+        """
+        Metadata creation timestamp.
+        """
+
         return self._metadata.created_at
 
     @property
     def updated_at(self) -> datetime:
+        """
+        Metadata modification timestamp.
+        """
+
         return self._metadata.updated_at
 
     @property
     def tags(self) -> set[str]:
+        """
+        Mutable component tags.
+        """
+
         return self._metadata.tags
 
-    # ------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     def touch(self) -> None:
         """
         Update modification timestamp.
         """
-        self._metadata.updated_at = datetime.utcnow()
 
-    # ------------------------------------------------------------------
+        self._metadata.updated_at = _utc_now()
+
+    # --------------------------------------------------------------------------
 
     def add_tag(
         self,
         tag: str,
     ) -> None:
+        """
+        Add a component tag.
+        """
 
         validate_not_none(tag, "tag")
 
         self._metadata.tags.add(tag)
 
-    # ------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     def remove_tag(
         self,
         tag: str,
     ) -> None:
+        """
+        Remove a component tag if present.
+        """
 
         self._metadata.tags.discard(tag)
 
-    # ------------------------------------------------------------------
+    # --------------------------------------------------------------------------
 
     def has_tag(
         self,
         tag: str,
     ) -> bool:
+        """
+        Return whether the component has a tag.
+        """
 
         return tag in self._metadata.tags
+
     # ==============================================================================
-# LIFECYCLE
-# ==============================================================================
+    # LIFECYCLE
+    # ==============================================================================
 
     def initialize(self) -> None:
         """
         Initialize component.
         """
 
-        self._initialized = True
+        call_hooks = self._should_execute_lifecycle_hooks("initialize")
 
-        self.touch()
+        if call_hooks:
+            self._lifecycle_hooks_active = True
+            self.before_initialize()
+
+        try:
+            self._initialized = True
+
+            self.touch()
+
+            if call_hooks:
+                self.after_initialize()
+
+        finally:
+            if call_hooks:
+                self._lifecycle_hooks_active = False
 
     # --------------------------------------------------------------------------
 
@@ -157,9 +239,23 @@ class BaseComponent(ABC):
         Shutdown component.
         """
 
-        self._initialized = False
+        call_hooks = self._should_execute_lifecycle_hooks("shutdown")
 
-        self.touch()
+        if call_hooks:
+            self._lifecycle_hooks_active = True
+            self.before_shutdown()
+
+        try:
+            self._initialized = False
+
+            self.touch()
+
+            if call_hooks:
+                self.after_shutdown()
+
+        finally:
+            if call_hooks:
+                self._lifecycle_hooks_active = False
 
     # --------------------------------------------------------------------------
 
@@ -175,10 +271,9 @@ class BaseComponent(ABC):
             False,
         )
 
-
-# ==============================================================================
-# ENABLE / DISABLE
-# ==============================================================================
+    # ==============================================================================
+    # ENABLE / DISABLE
+    # ==============================================================================
 
     def enable(self) -> None:
         """
@@ -214,10 +309,9 @@ class BaseComponent(ABC):
             True,
         )
 
-
-# ==============================================================================
-# CONTEXT
-# ==============================================================================
+    # ==============================================================================
+    # CONTEXT
+    # ==============================================================================
 
     @property
     def context(self):
@@ -227,17 +321,40 @@ class BaseComponent(ABC):
 
         return app_context
 
+    @property
+    def logger(self) -> Any | None:
+        """
+        Optional logger registered in ApplicationContext.
+        """
 
-# ==============================================================================
-# METADATA
-# ==============================================================================
+        return self.context.resolve_or_none("logger")
+
+    @property
+    def config(self) -> Any | None:
+        """
+        Optional configuration service registered in ApplicationContext.
+        """
+
+        return self.context.resolve_or_none("config")
+
+    @property
+    def metrics(self) -> Any | None:
+        """
+        Optional metrics service registered in ApplicationContext.
+        """
+
+        return self.context.resolve_or_none("metrics")
+
+    # ==============================================================================
+    # METADATA
+    # ==============================================================================
 
     def copy_metadata(
         self,
         other: "BaseComponent",
     ) -> None:
         """
-        Copy metadata from another component.
+        Copy compatible metadata from another component.
         """
 
         validate_not_none(
@@ -255,33 +372,30 @@ class BaseComponent(ABC):
 
         self.touch()
 
+    # ==============================================================================
+    # CLONE
+    # ==============================================================================
 
-# ==============================================================================
-# CLONE
-# ==============================================================================
-
-    def clone(self):
+    def clone(self) -> Self:
         """
-        Create shallow clone.
+        Create a shallow clone without invoking subclass constructors.
         """
 
-        cls = self.__class__
+        import copy
 
-        clone = cls()
+        return copy.copy(self)
 
-        clone.copy_metadata(self)
-
-        return clone
-
-
-# ==============================================================================
-# DISPOSE
-# ==============================================================================
+    # ==============================================================================
+    # DISPOSE
+    # ==============================================================================
 
     def dispose(self) -> None:
         """
         Release resources.
         """
+
+        if self.is_disposed:
+            return
 
         self.shutdown()
 
@@ -301,10 +415,9 @@ class BaseComponent(ABC):
             False,
         )
 
-
-# ==============================================================================
-# STATE
-# ==============================================================================
+    # ==============================================================================
+    # STATE
+    # ==============================================================================
 
     @property
     def state(self) -> dict[str, Any]:
@@ -322,9 +435,11 @@ class BaseComponent(ABC):
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "tags": sorted(self.tags),
-        }# ==============================================================================
-# SERIALIZATION
-# ==============================================================================
+        }
+
+    # ==============================================================================
+    # SERIALIZATION
+    # ==============================================================================
 
     def to_dict(self) -> dict[str, Any]:
         """
@@ -345,11 +460,20 @@ class BaseComponent(ABC):
 
     # --------------------------------------------------------------------------
 
+    def model_dump(self) -> dict[str, Any]:
+        """
+        Return a Pydantic-compatible serialized model dictionary.
+        """
+
+        return self.to_dict()
+
+    # --------------------------------------------------------------------------
+
     @classmethod
     def from_dict(
         cls,
         data: dict[str, Any],
-    ) -> "BaseComponent":
+    ) -> Self:
         """
         Create component from dictionary.
         """
@@ -360,9 +484,8 @@ class BaseComponent(ABC):
             name=data.get("name"),
         )
 
-        instance._metadata.id = data.get(
-            "id",
-            instance.id,
+        instance._metadata.id = _coerce_uuid(
+            data.get("id", instance.id)
         )
 
         instance._metadata.version = data.get(
@@ -371,14 +494,10 @@ class BaseComponent(ABC):
         )
 
         if created := data.get("created_at"):
-            instance._metadata.created_at = (
-                datetime.fromisoformat(created)
-            )
+            instance._metadata.created_at = _coerce_datetime(created)
 
         if updated := data.get("updated_at"):
-            instance._metadata.updated_at = (
-                datetime.fromisoformat(updated)
-            )
+            instance._metadata.updated_at = _coerce_datetime(updated)
 
         instance._metadata.tags.update(
             data.get("tags", ())
@@ -401,9 +520,9 @@ class BaseComponent(ABC):
 
         return instance
 
-# ==============================================================================
-# JSON
-# ==============================================================================
+    # ==============================================================================
+    # JSON
+    # ==============================================================================
 
     def to_json(
         self,
@@ -428,7 +547,7 @@ class BaseComponent(ABC):
     def from_json(
         cls,
         value: str,
-    ) -> "BaseComponent":
+    ) -> Self:
         """
         Deserialize component from JSON.
         """
@@ -444,9 +563,167 @@ class BaseComponent(ABC):
             json.loads(value)
         )
 
-# ==============================================================================
-# REPRESENTATION
-# ==============================================================================
+    # ==============================================================================
+    # YAML
+    # ==============================================================================
+
+    def to_yaml(self) -> str:
+        """
+        Serialize component to YAML.
+        """
+
+        try:
+            import yaml
+
+            return yaml.safe_dump(
+                self.to_dict(),
+                sort_keys=False,
+                allow_unicode=True,
+            )
+
+        except ModuleNotFoundError:
+            return self._to_simple_yaml()
+
+    # --------------------------------------------------------------------------
+
+    @classmethod
+    def from_yaml(
+        cls,
+        value: str,
+    ) -> Self:
+        """
+        Deserialize component from YAML.
+        """
+
+        validate_not_none(
+            value,
+            "value",
+        )
+
+        try:
+            import yaml
+
+            data = yaml.safe_load(value) or {}
+
+        except ModuleNotFoundError:
+            data = cls._from_simple_yaml(value)
+
+        return cls.from_dict(data)
+
+    # --------------------------------------------------------------------------
+
+    def _to_simple_yaml(self) -> str:
+        """
+        Serialize using a small YAML subset when PyYAML is unavailable.
+        """
+
+        import json
+
+        lines: list[str] = []
+
+        for key, value in self.to_dict().items():
+
+            if isinstance(value, list):
+                lines.append(f"{key}:")
+
+                for item in value:
+                    lines.append(f"  - {json.dumps(item)}")
+
+            else:
+                lines.append(f"{key}: {json.dumps(value)}")
+
+        return "\n".join(lines) + "\n"
+
+    # --------------------------------------------------------------------------
+
+    @staticmethod
+    def _from_simple_yaml(value: str) -> dict[str, Any]:
+        """
+        Parse the YAML subset emitted by _to_simple_yaml().
+        """
+
+        import json
+
+        data: dict[str, Any] = {}
+        current_list_key: str | None = None
+
+        for raw_line in value.splitlines():
+            line = raw_line.rstrip()
+
+            if not line:
+                continue
+
+            if line.startswith("  - "):
+                if current_list_key is None:
+                    continue
+
+                item = line[4:]
+                data[current_list_key].append(json.loads(item))
+                continue
+
+            key, separator, raw = line.partition(":")
+
+            if not separator:
+                continue
+
+            key = key.strip()
+            raw = raw.strip()
+
+            if raw == "":
+                data[key] = []
+                current_list_key = key
+                continue
+
+            data[key] = json.loads(raw)
+            current_list_key = None
+
+        return data
+
+    # ==============================================================================
+    # PICKLE
+    # ==============================================================================
+
+    def to_pickle(self) -> bytes:
+        """
+        Serialize component to pickle bytes.
+        """
+
+        import pickle
+
+        buffer = BytesIO()
+
+        pickle.dump(
+            self.to_dict(),
+            buffer,
+        )
+
+        return buffer.getvalue()
+
+    # --------------------------------------------------------------------------
+
+    @classmethod
+    def from_pickle(
+        cls,
+        value: bytes,
+    ) -> Self:
+        """
+        Deserialize component from pickle bytes.
+        """
+
+        import pickle
+
+        validate_not_none(
+            value,
+            "value",
+        )
+
+        data = pickle.loads(value)
+
+        return cls.from_dict(data)
+
+    # ==============================================================================
+    # REPRESENTATION
+    # ==============================================================================
 
     def __repr__(self) -> str:
 
@@ -463,9 +740,9 @@ class BaseComponent(ABC):
 
         return self.name
 
-# ==============================================================================
-# COMPARISON
-# ==============================================================================
+    # ==============================================================================
+    # COMPARISON
+    # ==============================================================================
 
     def __eq__(
         self,
@@ -478,56 +755,105 @@ class BaseComponent(ABC):
         ):
             return NotImplemented
 
-        return self.id == other.id
+        return self._metadata.id == other._metadata.id
 
     # --------------------------------------------------------------------------
 
     def __hash__(self) -> int:
 
-        return hash(self.id)
+        return hash(self._metadata.id)
 
-# ==============================================================================
-# COPY SUPPORT
-# ==============================================================================
+    # ==============================================================================
+    # COPY SUPPORT
+    # ==============================================================================
 
-    def __copy__(self):
+    def __copy__(self) -> Self:
 
-        return self.clone()
+        import copy
+
+        cls = self.__class__
+
+        instance = cls.__new__(cls)
+
+        instance.__dict__.update(self.__dict__)
+
+        instance._metadata = copy.copy(self._metadata)
+        instance._metadata.id = uuid4()
+        instance._metadata.tags = set(self.tags)
+
+        return instance
 
     # --------------------------------------------------------------------------
 
     def __deepcopy__(
         self,
         memo: dict[int, Any],
-    ):
+    ) -> Self:
 
         import copy
 
         cls = self.__class__
 
-        instance = cls()
+        instance = cls.__new__(cls)
 
         memo[id(self)] = instance
+
+        instance.__dict__.update(
+            copy.deepcopy(
+                self.__dict__,
+                memo,
+            )
+        )
 
         instance._metadata = copy.deepcopy(
             self._metadata,
             memo,
         )
 
-        instance._enabled = self.is_enabled
-        instance._initialized = self.is_initialized
-        instance._disposed = self.is_disposed
-
         return instance
+
     # ==============================================================================
-# LIFECYCLE HOOKS
-# ==============================================================================
+    # LIFECYCLE HOOKS
+    # ==============================================================================
 
     def before_initialize(self) -> None:
         """
         Hook executed before initialize().
         """
+
         pass
+
+    # --------------------------------------------------------------------------
+
+    def _should_execute_lifecycle_hooks(
+        self,
+        method_name: str,
+    ) -> bool:
+        """
+        Return whether base lifecycle methods should run hooks.
+        """
+
+        if getattr(
+            self,
+            "_lifecycle_hooks_active",
+            False,
+        ):
+            return False
+
+        frame = currentframe()
+        caller = frame.f_back.f_back if frame and frame.f_back else None
+
+        if (
+            caller is not None
+            and caller.f_code.co_name == method_name
+            and getattr(type(self), method_name) is not getattr(
+                BaseComponent,
+                method_name,
+            )
+        ):
+            return False
+
+        return True
 
     # --------------------------------------------------------------------------
 
@@ -535,6 +861,7 @@ class BaseComponent(ABC):
         """
         Hook executed after initialize().
         """
+
         pass
 
     # --------------------------------------------------------------------------
@@ -543,6 +870,7 @@ class BaseComponent(ABC):
         """
         Hook executed before shutdown().
         """
+
         pass
 
     # --------------------------------------------------------------------------
@@ -551,12 +879,12 @@ class BaseComponent(ABC):
         """
         Hook executed after shutdown().
         """
+
         pass
 
-
-# ==============================================================================
-# HEALTH
-# ==============================================================================
+    # ==============================================================================
+    # HEALTH
+    # ==============================================================================
 
     @property
     def is_alive(self) -> bool:
@@ -586,10 +914,9 @@ class BaseComponent(ABC):
             "version": self.version,
         }
 
-
-# ==============================================================================
-# DEPENDENCY RESOLUTION
-# ==============================================================================
+    # ==============================================================================
+    # DEPENDENCY RESOLUTION
+    # ==============================================================================
 
     def resolve(
         self,
@@ -632,10 +959,9 @@ class BaseComponent(ABC):
             overwrite=overwrite,
         )
 
-
-# ==============================================================================
-# OBSERVABILITY
-# ==============================================================================
+    # ==============================================================================
+    # OBSERVABILITY
+    # ==============================================================================
 
     def snapshot(self) -> dict[str, Any]:
         """
@@ -647,10 +973,9 @@ class BaseComponent(ABC):
             "health": self.health(),
         }
 
-
-# ==============================================================================
-# DEBUG
-# ==============================================================================
+    # ==============================================================================
+    # DEBUG
+    # ==============================================================================
 
     def debug_info(self) -> dict[str, Any]:
         """
