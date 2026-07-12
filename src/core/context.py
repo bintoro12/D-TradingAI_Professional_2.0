@@ -17,16 +17,15 @@ Python 3.12+
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from dataclasses import field
 from datetime import UTC
 from datetime import datetime
 from enum import Enum
 from threading import RLock
-from typing import Any
-from typing import TypeVar
-from typing import cast
+from types import TracebackType
+from typing import Any, ContextManager, Literal, Self, TypeVar, cast
 
 from .exceptions import ConfigurationError
 
@@ -201,7 +200,7 @@ ContextEntry = ServiceDescriptor
 # ==============================================================================
 
 
-class ApplicationContext:
+class ApplicationContext(ContextManager["ApplicationContext"]):
     """
     Enterprise dependency container.
 
@@ -210,11 +209,11 @@ class ApplicationContext:
     Singleton.
     """
 
-    _instance: "ApplicationContext | None" = None
+    _instance: Self | None = None
 
     _lock = RLock()
 
-    def __new__(cls):
+    def __new__(cls) -> Self:
 
         with cls._lock:
 
@@ -372,7 +371,7 @@ class ApplicationContext:
                         f"Resolved service by type: "
                         f"{service_type.__name__}"
                     )
-                    return cast(T, value)
+                    return value
 
         raise ConfigurationError(
             f"No service registered for "
@@ -964,7 +963,7 @@ class ApplicationContext:
 
     # --------------------------------------------------------------------------
 
-    def __iter__(self):
+    def __iter__(self) -> Iterator[tuple[str, ServiceDescriptor]]:
 
         return iter(self._services.items())
 
@@ -982,7 +981,7 @@ class ApplicationContext:
     # CONTEXT MANAGER
     # --------------------------------------------------------------------------
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
 
         return self
 
@@ -990,10 +989,10 @@ class ApplicationContext:
 
     def __exit__(
         self,
-        exc_type,
-        exc,
-        tb,
-    ) -> bool:
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> Literal[False]:
 
         return False
 
