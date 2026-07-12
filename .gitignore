@@ -1,6 +1,33 @@
-# Python
-__pycache__/
-*.py[cod]
-.pytest_cache/
-.coverage
-htmlcov/
+Review the existing pyproject.toml of TradingAI Professional 2.0.
+
+Do NOT replace the file.
+
+Only improve and merge configuration.
+
+Requirements:
+
+- Preserve every existing configuration.
+- Do not break pytest.
+- Do not break coverage.
+- Do not break packaging.
+- Do not break current project structure.
+
+Add or improve configuration for:
+
+1. Ruff
+2. Coverage
+3. Pytest
+4. Black compatibility
+5. Build system (only if missing)
+
+Requirements:
+- Python 3.13
+- Enterprise project
+- Production ready
+- MyPy strict compatible
+- Ruff compatible
+- Pytest compatible
+- Keep comments clean
+- Avoid duplicate configuration
+
+Return the COMPLETE updated pyproject.toml.
