@@ -11,16 +11,20 @@ Enterprise validation framework.
 
 Python
 ------
-Python 3.12+
+Python 3.13+
 """
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from pathlib import Path
-from typing import Any
 from typing import TypeVar
+from typing import cast
 
 T = TypeVar("T")
+K = TypeVar("K")
+V = TypeVar("V")
+C = TypeVar("C", bound=Collection[object])
 
 
 # ==============================================================================
@@ -53,7 +57,7 @@ def _raise(message: str) -> None:
 
 
 def validate_not_none(
-    value: T,
+    value: T | None,
     name: str = "value",
 ) -> T:
     """
@@ -63,7 +67,7 @@ def validate_not_none(
     if value is None:
         _raise(f"{name} cannot be None.")
 
-    return value
+    return cast(T, value)
 
 
 # ==============================================================================
@@ -72,10 +76,10 @@ def validate_not_none(
 
 
 def validate_type(
-    value: Any,
-    expected_type: type | tuple[type, ...],
+    value: object,
+    expected_type: type[T] | tuple[type[T], ...],
     name: str = "value",
-) -> Any:
+) -> T:
     """
     Validate exact value type.
     """
@@ -89,14 +93,14 @@ def validate_type(
             f"got {type(value)!r}."
         )
 
-    return value
+    return cast(T, value)
 
 
 def validate_instance(
-    value: Any,
-    expected_type: type | tuple[type, ...],
+    value: object,
+    expected_type: type[T] | tuple[type[T], ...],
     name: str = "value",
-) -> Any:
+) -> T:
     """
     Alias for validate_type().
     """
@@ -114,7 +118,7 @@ def validate_instance(
 
 
 def validate_bool(
-    value: Any,
+    value: object,
     name: str = "value",
 ) -> bool:
     """
@@ -129,7 +133,7 @@ def validate_bool(
 
 
 def validate_int(
-    value: Any,
+    value: object,
     name: str = "value",
 ) -> int:
     """
@@ -149,7 +153,7 @@ def validate_int(
 
 
 def validate_float(
-    value: Any,
+    value: object,
     name: str = "value",
 ) -> float:
     """
@@ -164,7 +168,7 @@ def validate_float(
 
 
 def validate_number(
-    value: Any,
+    value: object,
     name: str = "value",
 ) -> int | float:
     """
@@ -184,11 +188,11 @@ def validate_number(
             f"{name} must be numeric."
         )
 
-    return value
+    return cast(int | float, value)
 
 
 def validate_str(
-    value: Any,
+    value: object,
     name: str = "value",
 ) -> str:
     """
@@ -208,19 +212,17 @@ def validate_str(
 
 
 def validate_path(
-    value: str | Path,
+    value: str | Path | None,
     name: str = "path",
 ) -> Path:
     """
     Convert path to Path object.
     """
 
-    validate_not_none(
-        value,
-        name,
-    )
+    validated_value = validate_not_none(value, name)
+    return Path(cast(str | Path, validated_value))
 
-    return Path(value)
+
 # ==============================================================================
 # NUMERIC VALIDATION
 # ==============================================================================
@@ -398,69 +400,57 @@ def validate_length(
 
 
 def validate_list(
-    value: Any,
+    value: list[T],
     name: str = "value",
-) -> list:
+) -> list[T]:
     """
     Validate list.
     """
 
-    return validate_type(
-        value,
-        list,
-        name,
-    )
+    validate_type(value, list, name)
+    return value
 
 
 def validate_tuple(
-    value: Any,
+    value: tuple[T, ...],
     name: str = "value",
-) -> tuple:
+) -> tuple[T, ...]:
     """
     Validate tuple.
     """
 
-    return validate_type(
-        value,
-        tuple,
-        name,
-    )
+    validate_type(value, tuple, name)
+    return value
 
 
 def validate_set(
-    value: Any,
+    value: set[T],
     name: str = "value",
-) -> set:
+) -> set[T]:
     """
     Validate set.
     """
 
-    return validate_type(
-        value,
-        set,
-        name,
-    )
+    validate_type(value, set, name)
+    return value
 
 
 def validate_dict(
-    value: Any,
+    value: dict[K, V],
     name: str = "value",
-) -> dict:
+) -> dict[K, V]:
     """
     Validate dictionary.
     """
 
-    return validate_type(
-        value,
-        dict,
-        name,
-    )
+    validate_type(value, dict, name)
+    return value
 
 
 def validate_sequence_not_empty(
-    value: list | tuple | set,
+    value: C,
     name: str = "value",
-):
+) -> C:
     """
     Validate collection is not empty.
     """
