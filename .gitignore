@@ -1,33 +1,50 @@
-Review the existing pyproject.toml of TradingAI Professional 2.0.
+# ==========================================
+# TradingAI Professional 2.0
+# ==========================================
 
-Do NOT replace the file.
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
 
-Only improve and merge configuration.
+# Virtual Environment
+.venv/
+venv/
+env/
 
-Requirements:
+# Build
+build/
+dist/
+*.egg-info/
 
-- Preserve every existing configuration.
-- Do not break pytest.
-- Do not break coverage.
-- Do not break packaging.
-- Do not break current project structure.
+# Testing
+.coverage
+.coverage.*
+htmlcov/
+.pytest_cache/
 
-Add or improve configuration for:
+# Static Analysis
+.mypy_cache/
+.ruff_cache/
 
-1. Ruff
-2. Coverage
-3. Pytest
-4. Black compatibility
-5. Build system (only if missing)
+# IDE
+.vscode/
+.idea/
 
-Requirements:
-- Python 3.13
-- Enterprise project
-- Production ready
-- MyPy strict compatible
-- Ruff compatible
-- Pytest compatible
-- Keep comments clean
-- Avoid duplicate configuration
+# OS
+Thumbs.db
+.DS_Store
 
-Return the COMPLETE updated pyproject.toml.
+# Environment
+.env
+.env.*
+
+# Logs
+*.log
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Local Reports
+mypy_errors.txt
+coverage.xml
