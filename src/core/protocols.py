@@ -28,6 +28,7 @@ from typing import (
     MutableMapping,
     Protocol,
     Sequence,
+    Self,
     TypeVar,
     runtime_checkable,
 )
@@ -45,6 +46,20 @@ V = TypeVar("V")
 ModelT = TypeVar("ModelT")
 
 ResultT = TypeVar("ResultT")
+
+CopyT_co = TypeVar("CopyT_co", covariant=True)
+
+FactoryT_co = TypeVar("FactoryT_co", covariant=True)
+
+BuilderT_co = TypeVar("BuilderT_co", covariant=True)
+
+ProcessorInputT_contra = TypeVar("ProcessorInputT_contra", contravariant=True)
+
+ProcessorResultT_co = TypeVar("ProcessorResultT_co", covariant=True)
+
+IterationT_co = TypeVar("IterationT_co", covariant=True)
+
+MappingValueT_co = TypeVar("MappingValueT_co", covariant=True)
 
 # ==============================================================================
 # SERIALIZATION
@@ -64,7 +79,7 @@ class Serializable(Protocol):
     def from_dict(
         cls,
         data: Mapping[str, Any],
-    ) -> "Serializable":
+    ) -> Self:
         ...
 
     def to_json(self) -> str:
@@ -74,7 +89,7 @@ class Serializable(Protocol):
     def from_json(
         cls,
         value: str,
-    ) -> "Serializable":
+    ) -> Self:
         ...
 
 
@@ -96,9 +111,9 @@ class Validatable(Protocol):
 
 
 @runtime_checkable
-class Copyable(Protocol[T]):
+class Copyable(Protocol[CopyT_co]):
 
-    def copy(self) -> T:
+    def copy(self) -> CopyT_co:
         ...
 
 
@@ -132,7 +147,7 @@ class Persistable(Protocol):
     def load(
         cls,
         path: str | Path,
-    ):
+    ) -> Self:
         ...
         # ==============================================================================
 # REPOSITORY
@@ -231,7 +246,7 @@ class Service(Protocol):
 
 
 @runtime_checkable
-class Factory(Protocol[T]):
+class Factory(Protocol[FactoryT_co]):
     """
     Object factory protocol.
     """
@@ -240,7 +255,7 @@ class Factory(Protocol[T]):
         self,
         *args: Any,
         **kwargs: Any,
-    ) -> T:
+    ) -> FactoryT_co:
         ...
 
 
@@ -250,12 +265,12 @@ class Factory(Protocol[T]):
 
 
 @runtime_checkable
-class Builder(Protocol[T]):
+class Builder(Protocol[BuilderT_co]):
     """
     Builder protocol.
     """
 
-    def build(self) -> T:
+    def build(self) -> BuilderT_co:
         ...
 
 
@@ -292,15 +307,15 @@ class Engine(Protocol):
 
 
 @runtime_checkable
-class Processor(Protocol[T, ResultT]):
+class Processor(Protocol[ProcessorInputT_contra, ProcessorResultT_co]):
     """
     Data processor protocol.
     """
 
     def process(
         self,
-        value: T,
-    ) -> ResultT:
+        value: ProcessorInputT_contra,
+    ) -> ProcessorResultT_co:
         ...
 
 
@@ -590,9 +605,9 @@ class Disposable(Protocol):
 
 
 @runtime_checkable
-class SupportsIteration(Protocol[T]):
+class SupportsIteration(Protocol[IterationT_co]):
 
-    def __iter__(self) -> Iterator[T]:
+    def __iter__(self) -> Iterator[IterationT_co]:
         ...
 
 
@@ -623,21 +638,21 @@ class Collection(Protocol[T]):
 
 
 @runtime_checkable
-class MappingProtocol(Protocol[K, V]):
+class MappingProtocol(Protocol[K, MappingValueT_co]):
 
     def __getitem__(
         self,
         key: K,
-    ) -> V:
+    ) -> MappingValueT_co:
         ...
 
     def keys(self) -> Iterable[K]:
         ...
 
-    def values(self) -> Iterable[V]:
+    def values(self) -> Iterable[MappingValueT_co]:
         ...
 
-    def items(self) -> Iterable[tuple[K, V]]:
+    def items(self) -> Iterable[tuple[K, MappingValueT_co]]:
         ...
 
 
