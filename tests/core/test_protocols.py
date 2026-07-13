@@ -61,7 +61,7 @@ class DummyCopyable:
     def __init__(self, value: int):
         self.value = value
 
-    def copy(self):
+    def copy(self) -> Self:
         return DummyCopyable(self.value)
 
 

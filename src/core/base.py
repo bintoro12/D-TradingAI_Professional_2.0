@@ -23,13 +23,15 @@ from datetime import UTC
 from datetime import datetime
 from inspect import currentframe
 from io import BytesIO
-from typing import Any
-from typing import Self
+from typing import TYPE_CHECKING, Any, Self, cast
 from uuid import UUID
 from uuid import uuid4
 
 from .context import app_context
 from .validator import validate_not_none
+
+if TYPE_CHECKING:
+    from .context import ApplicationContext
 
 # ==============================================================================
 # METADATA
@@ -314,7 +316,7 @@ class BaseComponent(ABC):
     # ==============================================================================
 
     @property
-    def context(self):
+    def context(self) -> ApplicationContext:
         """
         Global application context.
         """
@@ -420,7 +422,7 @@ class BaseComponent(ABC):
     # ==============================================================================
 
     @property
-    def state(self) -> dict[str, Any]:
+    def state(self) -> object:
         """
         Component runtime state.
         """
@@ -573,12 +575,16 @@ class BaseComponent(ABC):
         """
 
         try:
-            import yaml
+            import importlib
 
-            return yaml.safe_dump(
-                self.to_dict(),
-                sort_keys=False,
-                allow_unicode=True,
+            yaml = importlib.import_module("yaml")
+            return cast(
+                str,
+                yaml.safe_dump(
+                    self.to_dict(),
+                    sort_keys=False,
+                    allow_unicode=True,
+                ),
             )
 
         except ModuleNotFoundError:
@@ -601,9 +607,13 @@ class BaseComponent(ABC):
         )
 
         try:
-            import yaml
+            import importlib
 
-            data = yaml.safe_load(value) or {}
+            yaml = importlib.import_module("yaml")
+            data = cast(
+                dict[str, Any],
+                yaml.safe_load(value) or {},
+            )
 
         except ModuleNotFoundError:
             data = cls._from_simple_yaml(value)

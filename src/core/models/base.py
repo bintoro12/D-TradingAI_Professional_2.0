@@ -24,8 +24,17 @@ from dataclasses import dataclass
 from dataclasses import field
 from datetime import UTC
 from datetime import datetime
-from typing import Any
+from typing import (
+    Any,
+    Generic,
+    Iterator,
+    Self,
+    TypeVar,
+)
 from uuid import uuid4
+
+T = TypeVar("T")
+TEntity = TypeVar("TEntity", bound="Entity")
 
 # ==============================================================================
 # MODEL METADATA
@@ -166,6 +175,15 @@ class ValueObject(BaseModel):
     Equality is based on value, not identity.
     """
 
+    def to_dict(self) -> dict[str, Any]:
+        """
+        Default serialization for value objects.
+        Subclasses may override this method.
+        """
+        if hasattr(self, "__dict__"):
+            return dict(self.__dict__)
+        return {}
+
     def __eq__(
         self,
         other: object,
@@ -174,9 +192,9 @@ class ValueObject(BaseModel):
         if other.__class__ is not self.__class__:
             return False
 
-        return self.to_dict() == other.to_dict()
-
-    # --------------------------------------------------------------------------
+        return bool(
+            self.to_dict() == other.to_dict()
+        )
 
     def __hash__(self) -> int:
 
@@ -306,7 +324,11 @@ import json
 from typing import Generic, Iterator
 
 
-class ModelCollection[T](Generic[T]):
+from typing import TypeVar, Generic
+
+
+
+class ModelCollection(Generic[T]):
     """
     Generic collection for domain models.
     """
@@ -435,12 +457,12 @@ class EntityCollection[T: Entity](ModelCollection[T]):
 # ==============================================================================
 
 
-class ModelMixin:
+class ModelMixin(SerializableMixin):
     """
     Enterprise helper mixin.
     """
 
-    def copy(self):
+    def copy(self) -> Self:
 
         return deepcopy(self)
 
@@ -476,9 +498,9 @@ class ModelMixin:
 
     @classmethod
     def from_json(
-        cls,
-        value: str,
-    ):
+       cls: type[Self],
+       value: str,
+    ) -> Self:
 
         data = json.loads(value)
 
@@ -490,7 +512,7 @@ class ModelMixin:
 # ==============================================================================
 
 
-class RepresentationMixin:
+class RepresentationMixin(SerializableMixin):
 
     def __repr__(self) -> str:
 

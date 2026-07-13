@@ -24,8 +24,7 @@ from datetime import UTC
 from datetime import datetime
 from enum import Enum
 from time import perf_counter
-from typing import Any
-from typing import Self
+from typing import Any, Self, cast
 
 from .base import BaseComponent
 
@@ -73,6 +72,14 @@ class EngineHealth(Enum):
     FAILED = "failed"
 
     DISPOSED = "disposed"
+
+
+class _EngineHealthReport(dict[str, Any]):
+    """Dictionary health report that remains callable for base compatibility."""
+
+    def __call__(self) -> dict[str, Any]:
+        """Return the health report mapping."""
+        return self
 
 
 # ==============================================================================
@@ -688,20 +695,22 @@ class BaseEngine(BaseComponent):
     # ==============================================================================
 
     @property
-    def health(self) -> dict[str, Any]:
+    def health(self) -> _EngineHealthReport:
         """
         Engine health information.
         """
 
-        return {
-            "healthy": self.healthy,
-            "status": self.health_status.value,
-            "state": self._state.value,
-            "initialized": self.is_initialized,
-            "running": self.is_running,
-            "enabled": self.is_enabled,
-            "disposed": self.is_disposed,
-        }
+        return _EngineHealthReport(
+            {
+                "healthy": self.healthy,
+                "status": self.health_status.value,
+                "state": self._state.value,
+                "initialized": self.is_initialized,
+                "running": self.is_running,
+                "enabled": self.is_enabled,
+                "disposed": self.is_disposed,
+            }
+        )
 
     # ==============================================================================
     # SNAPSHOT
@@ -898,12 +907,12 @@ class BaseEngine(BaseComponent):
 
         import json
 
-        data = cls._read_serialized_mapping(value, "yaml")
+        data: object = cls._read_serialized_mapping(value, "yaml")
 
         if not isinstance(data, dict):
-            data = json.loads(value)
+            data = cast(dict[str, Any], json.loads(value))
 
-        return cls.from_dict(data)
+        return cls.from_dict(cast(dict[str, Any], data))
 
     # --------------------------------------------------------------------------
 
@@ -937,15 +946,16 @@ class BaseEngine(BaseComponent):
     def _read_serialized_mapping(
         value: str,
         format_name: str,
-    ) -> dict[str, Any]:
+    ) -> object:
         """
         Read a mapping serialized by BaseComponent helpers.
         """
 
         if format_name == "yaml":
             try:
-                import yaml
+                import importlib
 
+                yaml = importlib.import_module("yaml")
                 return yaml.safe_load(value) or {}
 
             except ModuleNotFoundError:
@@ -1159,3 +1169,4 @@ __all__ = [
     "EngineMetrics",
     "BaseEngine",
 ]
+
