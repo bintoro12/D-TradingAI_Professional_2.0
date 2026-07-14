@@ -18,8 +18,7 @@ BASE_MODULE = importlib.util.module_from_spec(BASE_SPEC)
 sys.modules["src.core.base"] = BASE_MODULE
 BASE_SPEC.loader.exec_module(BASE_MODULE)
 
-from src.core.base import BaseComponent
-from src.core.base_engine import (
+from src.core.base_engine import (  # noqa: E402
     BaseEngine,
     EngineHealth,
     EngineMetrics,

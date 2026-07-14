@@ -16,10 +16,8 @@ Python 3.12+
 
 from __future__ import annotations
 
-from abc import ABC
-from abc import abstractmethod
+from abc import ABC, abstractmethod
 from typing import Any
-
 
 # ==============================================================================
 # BASE
@@ -116,7 +114,7 @@ class SerializableInterface(BaseInterface):
     def from_dict(
         cls,
         data: dict[str, Any],
-    ) -> "SerializableInterface":
+    ) -> SerializableInterface:
         """
         Deserialize from dictionary.
         """
@@ -132,7 +130,7 @@ class SerializableInterface(BaseInterface):
     def from_json(
         cls,
         value: str,
-    ) -> "SerializableInterface":
+    ) -> SerializableInterface:
         """
         Deserialize from JSON.
         """
@@ -225,4 +223,3 @@ class StrategyInterface(EngineInterface):
         """
         Generate trading signal.
         """
-  

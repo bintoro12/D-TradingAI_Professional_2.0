@@ -7,17 +7,11 @@ Every indicator in TradingAI Professional returns an IndicatorResult.
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Self, TypedDict
 
-from dataclasses import dataclass
-from dataclasses import field
-from datetime import UTC
-from datetime import datetime
-from typing import Self
-from typing import TypedDict
-
-from .types import IndicatorOutput
-from .types import SignalMap
-
+from .types import IndicatorOutput, SignalMap
 
 # ==============================================================================
 # PAYLOAD

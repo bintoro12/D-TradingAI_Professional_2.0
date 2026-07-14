@@ -18,19 +18,12 @@ Python 3.12+
 
 from __future__ import annotations
 
-from abc import ABC
-from dataclasses import asdict
-from dataclasses import dataclass
-from dataclasses import field
-from datetime import UTC
-from datetime import datetime
-from typing import (
-    Any,
-    Generic,
-    Iterator,
-    Self,
-    TypeVar,
-)
+import json
+from collections.abc import Iterator
+from copy import deepcopy
+from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
+from typing import Any, Self, TypeVar
 from uuid import uuid4
 
 T = TypeVar("T")
@@ -67,7 +60,7 @@ class ModelMetadata:
 # ==============================================================================
 
 
-class BaseModel(ABC):
+class BaseModel:
     """
     Base class for all domain models.
     """
@@ -319,16 +312,7 @@ class SerializableMixin:
 # COLLECTIONS
 # ==============================================================================
 
-from copy import deepcopy
-import json
-from typing import Generic, Iterator
-
-
-from typing import TypeVar, Generic
-
-
-
-class ModelCollection(Generic[T]):
+class ModelCollection[T]:
     """
     Generic collection for domain models.
     """
@@ -671,7 +655,7 @@ class ModelBuilder[T]:
         self,
         field: str,
         value: Any,
-    ) -> "ModelBuilder[T]":
+    ) -> ModelBuilder[T]:
 
         self._values[field] = value
 

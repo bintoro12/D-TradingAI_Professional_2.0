@@ -6,20 +6,22 @@ from abc import ABC, abstractmethod
 from collections import deque
 from collections.abc import Iterable, Iterator
 from hashlib import sha256
-from typing import Generic, TypeVar
+from typing import TypeVar
 
 from .cache import IndicatorCache
 from .config import IndicatorConfig
-from .exceptions import IndicatorCalculationError, IndicatorStateError, IndicatorValidationError
+from .exceptions import (
+    IndicatorCalculationError,
+    IndicatorValidationError,
+)
 from .metadata import IndicatorMetadata
 from .result import IndicatorResult
-
 
 InputT = TypeVar("InputT")
 ResultT = TypeVar("ResultT", bound=IndicatorResult)
 
 
-class Indicator(ABC, Generic[InputT, ResultT]):
+class Indicator[InputT, ResultT: IndicatorResult](ABC):
     """Provide the lifecycle and template method for technical indicators.
 
     Subclasses implement :meth:`_calculate` and may override validation and
@@ -235,12 +237,15 @@ class Indicator(ABC, Generic[InputT, ResultT]):
 
     def on_initialize(self) -> None:
         """Run after configuration validation during initialization."""
+        return None
 
     def on_reset(self) -> None:
         """Run after transient indicator state has been cleared."""
+        return None
 
     def on_close(self) -> None:
         """Run after the indicator has been closed."""
+        return None
 
     def on_before_calculate(self, data: InputT) -> None:
         """Run immediately before a non-cached calculation.
@@ -248,6 +253,7 @@ class Indicator(ABC, Generic[InputT, ResultT]):
         Args:
             data: Validated input passed to the concrete calculation.
         """
+        return None
 
     def on_after_calculate(self, data: InputT, result: ResultT) -> None:
         """Run after a successful non-cached calculation.
@@ -256,6 +262,7 @@ class Indicator(ABC, Generic[InputT, ResultT]):
             data: Validated input passed to the concrete calculation.
             result: Result returned by the concrete calculation.
         """
+        return None
 
     def on_cache_hit(self, data: InputT, result: ResultT) -> None:
         """Run when a result is returned from the indicator cache.
@@ -264,6 +271,7 @@ class Indicator(ABC, Generic[InputT, ResultT]):
             data: Validated input used to form the cache key.
             result: Result retrieved from the cache.
         """
+        return None
 
     def on_update(self, data: InputT, result: ResultT) -> None:
         """Run after a streaming update has been retained.
@@ -272,6 +280,7 @@ class Indicator(ABC, Generic[InputT, ResultT]):
             data: Newly retained stream input.
             result: Calculation result for the input.
         """
+        return None
 
     def on_error(self, error: Exception) -> None:
         """Run when the concrete calculation raises an exception.
@@ -279,6 +288,7 @@ class Indicator(ABC, Generic[InputT, ResultT]):
         Args:
             error: Exception raised by :meth:`_calculate`.
         """
+        return None
 
     def _validate(self, data: InputT) -> InputT:
         """Execute the input-validation stage of the calculation pipeline."""

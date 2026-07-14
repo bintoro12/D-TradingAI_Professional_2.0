@@ -16,16 +16,12 @@ Python 3.12+
 
 from __future__ import annotations
 
-from abc import ABC
-from dataclasses import dataclass
-from dataclasses import field
-from datetime import UTC
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from inspect import currentframe
 from io import BytesIO
 from typing import TYPE_CHECKING, Any, Self, cast
-from uuid import UUID
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from .context import app_context
 from .validator import validate_not_none
@@ -95,7 +91,7 @@ class ComponentMetadata:
 # ==============================================================================
 
 
-class BaseComponent(ABC):
+class BaseComponent:
     """
     Root class of every framework component.
     """
@@ -353,7 +349,7 @@ class BaseComponent(ABC):
 
     def copy_metadata(
         self,
-        other: "BaseComponent",
+        other: BaseComponent,
     ) -> None:
         """
         Copy compatible metadata from another component.

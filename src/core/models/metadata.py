@@ -3,10 +3,9 @@
 from __future__ import annotations
 
 import uuid
-
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from typing import Iterable
+from datetime import UTC, datetime
 
 
 @dataclass(
@@ -35,7 +34,7 @@ class ModelMetadata:
     @staticmethod
     def _now() -> datetime:
         """Return the current time in UTC."""
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
     @staticmethod
     def _validate_tag(tag: str) -> str:

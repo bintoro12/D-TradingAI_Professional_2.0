@@ -15,36 +15,29 @@ import pytest
 
 from src.core.validator import (
     ValidationError,
-
-    validate_not_none,
-    validate_type,
-    validate_instance,
-
     validate_bool,
-    validate_int,
-    validate_float,
-    validate_number,
-    validate_str,
-
-    validate_path,
-
-    validate_positive,
-    validate_non_negative,
-    validate_min,
-    validate_max,
-    validate_range,
-
-    validate_not_empty,
-    validate_not_blank,
-    validate_length,
-
-    validate_list,
-    validate_tuple,
-    validate_set,
     validate_dict,
+    validate_float,
+    validate_instance,
+    validate_int,
+    validate_length,
+    validate_list,
+    validate_max,
+    validate_min,
+    validate_non_negative,
+    validate_not_blank,
+    validate_not_empty,
+    validate_not_none,
+    validate_number,
+    validate_path,
+    validate_positive,
+    validate_range,
     validate_sequence_not_empty,
+    validate_set,
+    validate_str,
+    validate_tuple,
+    validate_type,
 )
-
 
 # ==============================================================================
 # validate_not_none
@@ -199,7 +192,7 @@ def test_validate_path_from_string():
     assert isinstance(path, Path)
 
 
-def test_validate_path_from_path():
+def test_validate_path_from_path_config_filename():
     original = Path("logs")
 
     result = validate_path(original)

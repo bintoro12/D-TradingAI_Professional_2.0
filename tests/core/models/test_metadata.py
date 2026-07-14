@@ -3,8 +3,7 @@
 from __future__ import annotations
 
 import uuid
-
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -14,8 +13,8 @@ from src.core.models.metadata import ModelMetadata
 def test_constructor_stores_explicit_metadata_values() -> None:
     """Constructor stores supplied values and normalizes supplied tags."""
     identifier = uuid.uuid4()
-    created_at = datetime(2026, 1, 2, 3, 4, 5, tzinfo=timezone.utc)
-    updated_at = datetime(2026, 1, 3, 4, 5, 6, tzinfo=timezone.utc)
+    created_at = datetime(2026, 1, 2, 3, 4, 5, tzinfo=UTC)
+    updated_at = datetime(2026, 1, 3, 4, 5, 6, tzinfo=UTC)
 
     metadata = ModelMetadata(
         id=identifier,
@@ -43,8 +42,8 @@ def test_constructor_generates_unique_uuid_and_utc_timestamps() -> None:
 
     assert isinstance(first.id, uuid.UUID)
     assert first.id != second.id
-    assert first.created_at.tzinfo is timezone.utc
-    assert first.updated_at.tzinfo is timezone.utc
+    assert first.created_at.tzinfo is UTC
+    assert first.updated_at.tzinfo is UTC
     assert first.created_at <= first.updated_at
     assert first.revision == 1
     assert first.tags == ()
@@ -54,26 +53,26 @@ def test_constructor_generates_unique_uuid_and_utc_timestamps() -> None:
 
 def test_touch_updates_only_updated_at() -> None:
     """Touch preserves all metadata except the UTC modification timestamp."""
-    original_updated_at = datetime.now(timezone.utc) - timedelta(days=1)
+    original_updated_at = datetime.now(UTC) - timedelta(days=1)
     metadata = ModelMetadata(updated_at=original_updated_at, revision=3)
 
     metadata.touch()
 
     assert metadata.updated_at > original_updated_at
-    assert metadata.updated_at.tzinfo is timezone.utc
+    assert metadata.updated_at.tzinfo is UTC
     assert metadata.revision == 3
 
 
 def test_bump_revision_increments_revision_and_touches_metadata() -> None:
     """Revision increments while refreshing the UTC modification timestamp."""
-    original_updated_at = datetime.now(timezone.utc) - timedelta(days=1)
+    original_updated_at = datetime.now(UTC) - timedelta(days=1)
     metadata = ModelMetadata(revision=4, updated_at=original_updated_at)
 
     metadata.bump_revision()
 
     assert metadata.revision == 5
     assert metadata.updated_at > original_updated_at
-    assert metadata.updated_at.tzinfo is timezone.utc
+    assert metadata.updated_at.tzinfo is UTC
 
 
 def test_add_tag_normalizes_and_sorts_tags() -> None:

@@ -22,12 +22,12 @@ Design Goals
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
-from typing import Any, Mapping
 import traceback
 import uuid
-
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
 
 # ==============================================================================
 # EXCEPTION METADATA

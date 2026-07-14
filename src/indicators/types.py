@@ -7,30 +7,27 @@ uses the same contracts and MyPy remains strict.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
-from collections.abc import MutableMapping
-from collections.abc import Sequence
+from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import datetime
-from typing import TypeAlias
 
 # ==============================================================================
 # SCALAR VALUES
 # ==============================================================================
 
-ParameterValue: TypeAlias = (
+type ParameterValue = (
     bool
     | int
     | float
     | str
 )
 
-IndicatorValue: TypeAlias = (
+type IndicatorValue = (
     bool
     | int
     | float
 )
 
-SignalValue: TypeAlias = (
+type SignalValue = (
     int
     | float
     | bool
@@ -40,29 +37,29 @@ SignalValue: TypeAlias = (
 # COLLECTIONS
 # ==============================================================================
 
-ParameterMap: TypeAlias = Mapping[
+type ParameterMap = Mapping[
     str,
     ParameterValue,
 ]
 
-MutableParameterMap: TypeAlias = MutableMapping[
+type MutableParameterMap = MutableMapping[
     str,
     ParameterValue,
 ]
 
-IndicatorSeries: TypeAlias = Sequence[
+type IndicatorSeries = Sequence[
     float,
 ]
 
-PriceSeries: TypeAlias = Sequence[
+type PriceSeries = Sequence[
     float,
 ]
 
-VolumeSeries: TypeAlias = Sequence[
+type VolumeSeries = Sequence[
     float,
 ]
 
-TimestampSeries: TypeAlias = Sequence[
+type TimestampSeries = Sequence[
     datetime,
 ]
 
@@ -73,25 +70,25 @@ TimestampSeries: TypeAlias = Sequence[
 # OHLCV TYPES
 # ==============================================================================
 
-OpenSeries: TypeAlias = PriceSeries
+type OpenSeries = PriceSeries
 
-HighSeries: TypeAlias = PriceSeries
+type HighSeries = PriceSeries
 
-LowSeries: TypeAlias = PriceSeries
+type LowSeries = PriceSeries
 
-CloseSeries: TypeAlias = PriceSeries
+type CloseSeries = PriceSeries
 
 
 # ==============================================================================
 # MARKET DATA
 # ==============================================================================
 
-OHLCVData: TypeAlias = Mapping[
+type OHLCVData = Mapping[
     str,
     PriceSeries | VolumeSeries,
 ]
 
-MutableOHLCVData: TypeAlias = MutableMapping[
+type MutableOHLCVData = MutableMapping[
     str,
     PriceSeries | VolumeSeries,
 ]
@@ -101,12 +98,12 @@ MutableOHLCVData: TypeAlias = MutableMapping[
 # INDICATOR INPUTS
 # ==============================================================================
 
-IndicatorInput: TypeAlias = (
+type IndicatorInput = (
     PriceSeries
     | OHLCVData
 )
 
-IndicatorInputs: TypeAlias = Mapping[
+type IndicatorInputs = Mapping[
     str,
     IndicatorInput,
 ]
@@ -116,12 +113,12 @@ IndicatorInputs: TypeAlias = Mapping[
 # OUTPUT TYPES
 # ==============================================================================
 
-IndicatorOutput: TypeAlias = (
+type IndicatorOutput = (
     IndicatorValue
     | IndicatorSeries
 )
 
-IndicatorOutputs: TypeAlias = Mapping[
+type IndicatorOutputs = Mapping[
     str,
     IndicatorOutput,
 ]
@@ -131,12 +128,12 @@ IndicatorOutputs: TypeAlias = Mapping[
 # SIGNAL TYPES
 # ==============================================================================
 
-SignalMap: TypeAlias = Mapping[
+type SignalMap = Mapping[
     str,
     SignalValue,
 ]
 
-MutableSignalMap: TypeAlias = MutableMapping[
+type MutableSignalMap = MutableMapping[
     str,
     SignalValue,
 ]
@@ -144,43 +141,43 @@ MutableSignalMap: TypeAlias = MutableMapping[
 # COMMON ALIASES
 # ==============================================================================
 
-Period: TypeAlias = int
+type Period = int
 
-Length: TypeAlias = int
+type Length = int
 
-Lookback: TypeAlias = int
+type Lookback = int
 
-WindowSize: TypeAlias = int
+type WindowSize = int
 
-BarIndex: TypeAlias = int
+type BarIndex = int
 
-IndicatorName: TypeAlias = str
+type IndicatorName = str
 
-ParameterName: TypeAlias = str
+type ParameterName = str
 
-SignalName: TypeAlias = str
+type SignalName = str
 
 
 # ==============================================================================
 # OPTIONAL VALUES
 # ==============================================================================
 
-OptionalIndicatorValue: TypeAlias = IndicatorValue | None
+type OptionalIndicatorValue = IndicatorValue | None
 
-OptionalIndicatorSeries: TypeAlias = IndicatorSeries | None
+type OptionalIndicatorSeries = IndicatorSeries | None
 
-OptionalSignalValue: TypeAlias = SignalValue | None
+type OptionalSignalValue = SignalValue | None
 
 
 # ==============================================================================
 # RESULT TYPES
 # ==============================================================================
 
-CalculationTime: TypeAlias = float
+type CalculationTime = float
 
-BarsProcessed: TypeAlias = int
+type BarsProcessed = int
 
-IsValid: TypeAlias = bool
+type IsValid = bool
 
 
 # ==============================================================================

@@ -13,11 +13,10 @@ import json
 import sys
 from dataclasses import asdict, dataclass
 from enum import StrEnum
-from typing import Any, Final, TypeAlias
+from typing import Any, Final
 
-
-VersionTuple: TypeAlias = tuple[int, int, int]
-PythonVersion: TypeAlias = tuple[int, int] | tuple[int, int, int]
+type VersionTuple = tuple[int, int, int]
+type PythonVersion = tuple[int, int] | tuple[int, int, int]
 
 
 class ReleaseStage(StrEnum):
@@ -304,12 +303,12 @@ def check_python_version() -> None:
         return
 
     raise RuntimeError(
-        (
+
             "TradingAI Professional requires "
             f"Python >= {VERSION_INFO.python}. "
             f"Current version: "
             f"{VERSION_INFO.current_python}"
-        )
+
     )
 
 

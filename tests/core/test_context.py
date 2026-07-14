@@ -1,9 +1,10 @@
 import pytest
 
-from src.core.context import ApplicationContext
-from src.core.context import ContextEntry
-from src.core.context import ServiceDescriptor
-from src.core.context import ServiceLifetime
+from src.core.context import (
+    ApplicationContext,
+    ContextEntry,
+    ServiceDescriptor,
+)
 from src.core.exceptions import ConfigurationError
 
 

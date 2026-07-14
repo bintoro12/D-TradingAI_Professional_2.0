@@ -15,7 +15,6 @@ from ..exceptions import InvalidPriceSeriesError, NotEnoughBarsError
 from ..metadata import IndicatorMetadata
 from ..result import IndicatorResult
 
-
 ResultT = TypeVar("ResultT", bound=IndicatorResult)
 
 

@@ -15,13 +15,12 @@ import pytest
 
 from src.core.interfaces import (
     BaseInterface,
-    LifecycleInterface,
-    SerializableInterface,
     EngineInterface,
     IndicatorInterface,
+    LifecycleInterface,
+    SerializableInterface,
     StrategyInterface,
 )
-
 
 # ==============================================================================
 # TEST FIXTURES
@@ -85,7 +84,7 @@ class DummySerializable(SerializableInterface):
     def from_dict(
         cls,
         data: dict[str, Any],
-    ) -> "DummySerializable":
+    ) -> DummySerializable:
         obj = cls()
         obj.value = data["value"]
         return obj
@@ -99,7 +98,7 @@ class DummySerializable(SerializableInterface):
     def from_json(
         cls,
         value: str,
-    ) -> "DummySerializable":
+    ) -> DummySerializable:
         import json
 
         return cls.from_dict(json.loads(value))
@@ -290,7 +289,7 @@ class DummyEngine(EngineInterface):
     def from_dict(
         cls,
         data: dict[str, Any],
-    ) -> "DummyEngine":
+    ) -> DummyEngine:
         return cls()
 
     def to_json(self) -> str:
@@ -300,7 +299,7 @@ class DummyEngine(EngineInterface):
     def from_json(
         cls,
         value: str,
-    ) -> "DummyEngine":
+    ) -> DummyEngine:
         return cls()
 
     def model_dump(self) -> dict[str, Any]:

@@ -8,12 +8,9 @@ documentation, UI, and serialization.
 from __future__ import annotations
 
 import json
-
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Self
-from typing import TypedDict
-
+from typing import Self, TypedDict
 
 # ==============================================================================
 # INDICATOR CATEGORY
@@ -186,7 +183,7 @@ class IndicatorMetadata:
             "license": self.license,
             "minimum_bars": self.minimum_bars,
         }
-    
+
     def is_overlay_indicator(self) -> bool:
         """
         Return True if the indicator is rendered on the main price chart.

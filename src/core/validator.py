@@ -18,14 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from pathlib import Path
-from typing import TypeVar
 from typing import cast
-
-T = TypeVar("T")
-K = TypeVar("K")
-V = TypeVar("V")
-C = TypeVar("C", bound=Collection[object])
-
 
 # ==============================================================================
 # EXCEPTIONS
@@ -56,7 +49,7 @@ def _raise(message: str) -> None:
 # ==============================================================================
 
 
-def validate_not_none(
+def validate_not_none[T](
     value: T | None,
     name: str = "value",
 ) -> T:
@@ -75,7 +68,7 @@ def validate_not_none(
 # ==============================================================================
 
 
-def validate_type(
+def validate_type[T](
     value: object,
     expected_type: type[T] | tuple[type[T], ...],
     name: str = "value",
@@ -96,7 +89,7 @@ def validate_type(
     return cast(T, value)
 
 
-def validate_instance(
+def validate_instance[T](
     value: object,
     expected_type: type[T] | tuple[type[T], ...],
     name: str = "value",
@@ -399,7 +392,7 @@ def validate_length(
 # ==============================================================================
 
 
-def validate_list(
+def validate_list[T](
     value: list[T],
     name: str = "value",
 ) -> list[T]:
@@ -411,7 +404,7 @@ def validate_list(
     return value
 
 
-def validate_tuple(
+def validate_tuple[T](
     value: tuple[T, ...],
     name: str = "value",
 ) -> tuple[T, ...]:
@@ -423,7 +416,7 @@ def validate_tuple(
     return value
 
 
-def validate_set(
+def validate_set[T](
     value: set[T],
     name: str = "value",
 ) -> set[T]:
@@ -435,7 +428,7 @@ def validate_set(
     return value
 
 
-def validate_dict(
+def validate_dict[K, V](
     value: dict[K, V],
     name: str = "value",
 ) -> dict[K, V]:
@@ -447,7 +440,7 @@ def validate_dict(
     return value
 
 
-def validate_sequence_not_empty(
+def validate_sequence_not_empty[C: Collection[object]](
     value: C,
     name: str = "value",
 ) -> C:

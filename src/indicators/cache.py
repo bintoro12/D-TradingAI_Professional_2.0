@@ -7,8 +7,6 @@ Caches immutable IndicatorResult objects.
 from __future__ import annotations
 
 from collections.abc import Iterator
-
-from typing import Generic
 from typing import TypeVar
 
 from .result import IndicatorResult
@@ -27,7 +25,7 @@ T = TypeVar(
 # ==============================================================================
 
 
-class IndicatorCache(Generic[T]):
+class IndicatorCache[T: IndicatorResult]:
     """
     Enterprise cache for indicator results.
     """

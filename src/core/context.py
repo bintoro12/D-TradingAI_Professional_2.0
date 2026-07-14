@@ -18,14 +18,13 @@ Python 3.12+
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
-from dataclasses import field
-from datetime import UTC
-from datetime import datetime
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from enum import Enum
 from threading import RLock
 from types import TracebackType
-from typing import Any, ContextManager, Literal, Self, TypeVar, cast
+from typing import Any, Literal, Self, TypeVar, cast
 
 from .exceptions import ConfigurationError
 
@@ -200,7 +199,7 @@ ContextEntry = ServiceDescriptor
 # ==============================================================================
 
 
-class ApplicationContext(ContextManager["ApplicationContext"]):
+class ApplicationContext(AbstractContextManager["ApplicationContext"]):
     """
     Enterprise dependency container.
 

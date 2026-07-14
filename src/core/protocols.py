@@ -18,16 +18,11 @@ Python 3.12+
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
-
 from typing import (
     Any,
-    Iterable,
-    Iterator,
-    Mapping,
-    MutableMapping,
     Protocol,
-    Sequence,
     Self,
     TypeVar,
     runtime_checkable,

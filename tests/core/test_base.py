@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 from datetime import datetime
 from time import sleep
 from uuid import UUID
@@ -9,7 +10,6 @@ import pytest
 from src.core.base import (
     BaseComponent,
 )
-
 
 # ==============================================================================
 # TEST FIXTURE
@@ -362,14 +362,11 @@ def test_from_pickle():
     ],
 )
 def test_none_input_validation(method, arg):
-    with pytest.raises(Exception):
+    with pytest.raises((TypeError, ValueError)):
         method(arg)
         # ==============================================================================
 # COPY / CLONE
 # ==============================================================================
-
-import copy
-
 
 def test_clone():
     component = DummyComponent(name="Clone")
@@ -581,4 +578,3 @@ def test_dispose_twice():
     component.dispose()
 
     assert component.is_disposed
-    

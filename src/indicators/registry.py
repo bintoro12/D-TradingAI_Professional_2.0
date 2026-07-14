@@ -7,19 +7,14 @@ Production-ready registry for indicator plugins.
 from __future__ import annotations
 
 from collections.abc import Callable
-from collections.abc import Iterator
-
 from dataclasses import dataclass
-
-from typing import Generic
 from typing import TypeVar
 
 from .exceptions import (
     IndicatorAlreadyRegisteredError,
     IndicatorNotRegisteredError,
 )
-from .metadata import IndicatorCategory
-from .metadata import IndicatorMetadata
+from .metadata import IndicatorCategory, IndicatorMetadata
 
 # ==============================================================================
 # TYPE VARIABLES
@@ -38,7 +33,7 @@ IndicatorFactory = Callable[..., T]
     frozen=True,
     slots=True,
 )
-class RegistryEntry(Generic[T]):
+class RegistryEntry[T]:
     """
     Immutable registry entry.
     """
@@ -74,7 +69,7 @@ class RegistryEntry(Generic[T]):
 # ==============================================================================
 
 
-class IndicatorRegistry(Generic[T]):
+class IndicatorRegistry[T]:
     """
     Enterprise registry for indicator factories.
     """
@@ -296,4 +291,3 @@ class IndicatorRegistry(Generic[T]):
             results.append(entry)
 
         return tuple(results)
-    

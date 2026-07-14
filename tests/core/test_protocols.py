@@ -8,20 +8,21 @@ Sprint 1.8
 """
 
 from __future__ import annotations
+
 import asyncio
 from pathlib import Path
-
-import pytest
+from typing import Self
 
 from src.core.protocols import (
-    Serializable,
-    Validatable,
+    AsyncRepository,
     Copyable,
-    Resettable,
     Persistable,
     Repository,
-    AsyncRepository,
+    Resettable,
+    Serializable,
+    Validatable,
 )
+
 # ==============================================================================
 # TEST FIXTURES
 # ==============================================================================
@@ -354,8 +355,8 @@ def test_repository_clear():
     repo.clear()
 
     assert repo.count() == 0
-   
-  
+
+
 def test_async_repository_runtime():
     repo = DummyAsyncRepository()
 
