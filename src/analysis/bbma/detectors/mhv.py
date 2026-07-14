@@ -10,10 +10,17 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import isfinite
 
-from src.analysis.bbma.detectors.momentum import (
+from src.analysis.bbma.contracts import (
+    BBMA_CONTRACT_VERSION,
+    BBMAContextIdentity,
+    BBMASignalPayload,
     Direction,
-    MomentumSignalPayload,
+    EvidenceId,
+    LegacyBBMASignalPayload,
+    ReasonCode,
     SignalState,
+    payload_contract_version,
+    validate_signal_contract,
 )
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
@@ -80,6 +87,7 @@ class MHVContext:
     close: float
     bollinger_bands: BollingerBandsResult | None
     ema: IndicatorResult | None = None
+    identity: BBMAContextIdentity | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,22 +99,21 @@ class MHVSignal:
     rule_ids: tuple[str, ...]
     evidence_ids: tuple[str, ...]
     reasons: tuple[str, ...] = ()
+    contract_version: str = BBMA_CONTRACT_VERSION
 
     def __post_init__(self) -> None:
         """Enforce the frozen BBMA signal invariants."""
-        if self.state is SignalState.DETECTED and self.direction is Direction.NEUTRAL:
-            raise ValueError("detected MHV signals require a non-neutral direction.")
-        if (
-            self.state is not SignalState.DETECTED
-            and self.direction is not Direction.NEUTRAL
-        ):
-            raise ValueError("non-detected MHV signals require neutral direction.")
-        if not self.rule_ids:
-            raise ValueError("MHV signals require at least one rule identifier.")
+        validate_signal_contract(
+            contract_version=self.contract_version,
+            state=self.state,
+            direction=self.direction,
+            rule_ids=self.rule_ids,
+        )
 
-    def to_dict(self) -> MomentumSignalPayload:
+    def to_dict(self) -> BBMASignalPayload:
         """Serialize using the established detector signal payload contract."""
         return {
+            "contract_version": self.contract_version,
             "state": self.state.value,
             "direction": self.direction.value,
             "rule_ids": list(self.rule_ids),
@@ -115,7 +122,9 @@ class MHVSignal:
         }
 
     @classmethod
-    def from_dict(cls, payload: MomentumSignalPayload) -> MHVSignal:
+    def from_dict(
+        cls, payload: BBMASignalPayload | LegacyBBMASignalPayload
+    ) -> MHVSignal:
         """Deserialize a payload while reapplying signal invariants."""
         return cls(
             state=SignalState(payload["state"]),
@@ -123,6 +132,7 @@ class MHVSignal:
             rule_ids=tuple(payload["rule_ids"]),
             evidence_ids=tuple(payload["evidence_ids"]),
             reasons=tuple(payload["reasons"]),
+            contract_version=payload_contract_version(payload),
         )
 
 
@@ -151,34 +161,34 @@ class MHVDetector:
 
         candle = (context.open, context.high, context.low, context.close)
         if not all(isinstance(value, float) and isfinite(value) for value in candle):
-            return self._unavailable("INVALID_CANDLE_VALUE")
+            return self._unavailable(ReasonCode.INVALID_CANDLE_VALUE)
         if context.high < context.low:
-            return self._unavailable("INVALID_CANDLE_RANGE")
+            return self._unavailable(ReasonCode.INVALID_CANDLE_RANGE)
         if not context.low <= context.open <= context.high or not (
             context.low <= context.close <= context.high
         ):
-            return self._unavailable("INVALID_CANDLE_ORDER")
+            return self._unavailable(ReasonCode.INVALID_CANDLE_ORDER)
 
         candle_range = context.high - context.low
         if candle_range == 0.0:
-            return self._unavailable("ZERO_CANDLE_RANGE")
+            return self._unavailable(ReasonCode.ZERO_CANDLE_RANGE)
 
         bands = self._bands(context.bollinger_bands)
         if bands is None:
-            return self._unavailable("MISSING_OR_INVALID_BOLLINGER_RESULT")
+            return self._unavailable(ReasonCode.MISSING_OR_INVALID_BOLLINGER_RESULT)
         lower_band, middle_band, upper_band = bands
         if not lower_band <= middle_band <= upper_band:
-            return self._unavailable("INVALID_BOLLINGER_BAND_ORDER")
+            return self._unavailable(ReasonCode.INVALID_BOLLINGER_BAND_ORDER)
 
         ema_value: float | None = None
         if self.config.require_ema_confirmation:
             ema_value = self._result_value(context.ema)
             if ema_value is None:
-                return self._unavailable("MISSING_OR_INVALID_EMA_RESULT")
+                return self._unavailable(ReasonCode.MISSING_OR_INVALID_EMA_RESULT)
 
         body_ratio = abs(context.close - context.open) / candle_range
         if body_ratio <= self.config.doji_ratio:
-            return self._not_detected("DOJI_CANDLE")
+            return self._not_detected(ReasonCode.DOJI_CANDLE)
         if body_ratio > self.config.maximum_body_ratio:
             return self._not_detected("BODY_RATIO_EXCEEDED")
 
@@ -205,7 +215,7 @@ class MHVDetector:
             bearish = bearish and context.close <= ema_value
 
         if bullish and bearish:
-            return self._unavailable("DIRECTION_CONFLICT")
+            return self._unavailable(ReasonCode.DIRECTION_CONFLICT)
         if bullish:
             return self._detected(Direction.BUY)
         if bearish:
@@ -249,16 +259,16 @@ class MHVDetector:
     def _evidence_ids(self) -> tuple[str, ...]:
         """Return stable references to every consumed input field."""
         identifiers = (
-            "candle.open",
-            "candle.high",
-            "candle.low",
-            "candle.close",
-            "bollinger_bands.lower_band",
-            "bollinger_bands.middle_band",
-            "bollinger_bands.upper_band",
+            EvidenceId.CANDLE_OPEN,
+            EvidenceId.CANDLE_HIGH,
+            EvidenceId.CANDLE_LOW,
+            EvidenceId.CANDLE_CLOSE,
+            EvidenceId.BOLLINGER_LOWER,
+            EvidenceId.BOLLINGER_MIDDLE,
+            EvidenceId.BOLLINGER_UPPER,
         )
         if self.config.require_ema_confirmation:
-            return identifiers + ("ema.values",)
+            return identifiers + (EvidenceId.EMA_VALUES,)
         return identifiers
 
     @staticmethod

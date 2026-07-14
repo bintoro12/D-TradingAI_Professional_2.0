@@ -8,27 +8,22 @@ detectors, or assign a trade score.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
 from math import isfinite
 
+from src.analysis.bbma.contracts import (
+    BBMA_CONTRACT_VERSION,
+    BBMAContextIdentity,
+    BBMASignalPayload,
+    Direction,
+    EvidenceId,
+    LegacyBBMASignalPayload,
+    ReasonCode,
+    SignalState,
+    payload_contract_version,
+    validate_signal_contract,
+)
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
-
-
-class Direction(StrEnum):
-    """Represent the directional interpretation of a BBMA setup."""
-
-    BUY = "buy"
-    SELL = "sell"
-    NEUTRAL = "neutral"
-
-
-class SignalState(StrEnum):
-    """Represent the availability and detection state of one setup."""
-
-    DETECTED = "detected"
-    NOT_DETECTED = "not_detected"
-    UNAVAILABLE = "unavailable"
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +70,7 @@ class ExtremeContext:
     reference_value: float
     bollinger_bands: BollingerBandsResult | None
     ema: IndicatorResult | None = None
+    identity: BBMAContextIdentity | None = None
 
     def __post_init__(self) -> None:
         """Validate the finite scalar reference without modifying inputs."""
@@ -99,20 +95,41 @@ class ExtremeSignal:
     rule_ids: tuple[str, ...]
     evidence_ids: tuple[str, ...]
     reasons: tuple[str, ...] = ()
+    contract_version: str = BBMA_CONTRACT_VERSION
 
     def __post_init__(self) -> None:
         """Enforce stable result-contract invariants."""
-        if self.state is SignalState.DETECTED and self.direction is Direction.NEUTRAL:
-            raise ValueError(
-                "detected Extreme signals require a non-neutral direction."
-            )
-        if (
-            self.state is not SignalState.DETECTED
-            and self.direction is not Direction.NEUTRAL
-        ):
-            raise ValueError("non-detected Extreme signals require neutral direction.")
-        if not self.rule_ids:
-            raise ValueError("Extreme signals require at least one rule identifier.")
+        validate_signal_contract(
+            contract_version=self.contract_version,
+            state=self.state,
+            direction=self.direction,
+            rule_ids=self.rule_ids,
+        )
+
+    def to_dict(self) -> BBMASignalPayload:
+        """Serialize using the canonical versioned signal payload."""
+        return {
+            "contract_version": self.contract_version,
+            "state": self.state.value,
+            "direction": self.direction.value,
+            "rule_ids": list(self.rule_ids),
+            "evidence_ids": list(self.evidence_ids),
+            "reasons": list(self.reasons),
+        }
+
+    @classmethod
+    def from_dict(
+        cls, payload: BBMASignalPayload | LegacyBBMASignalPayload
+    ) -> ExtremeSignal:
+        """Deserialize while reapplying canonical signal invariants."""
+        return cls(
+            state=SignalState(payload["state"]),
+            direction=Direction(payload["direction"]),
+            rule_ids=tuple(payload["rule_ids"]),
+            evidence_ids=tuple(payload["evidence_ids"]),
+            reasons=tuple(payload["reasons"]),
+            contract_version=payload_contract_version(payload),
+        )
 
 
 class ExtremeDetector:
@@ -153,7 +170,7 @@ class ExtremeDetector:
         if lower_band is None or upper_band is None:
             return self._unavailable("UNAVAILABLE_BOLLINGER_BAND_VALUE")
         if upper_band < lower_band:
-            return self._unavailable("INVALID_BOLLINGER_BAND_ORDER")
+            return self._unavailable(ReasonCode.INVALID_BOLLINGER_BAND_ORDER)
 
         ema_value: float | None = None
         if self.config.require_ema_confirmation:
@@ -171,7 +188,7 @@ class ExtremeDetector:
             sell_match = sell_match and reference >= ema_value
 
         if buy_match and sell_match:
-            return self._unavailable("DIRECTION_CONFLICT")
+            return self._unavailable(ReasonCode.DIRECTION_CONFLICT)
         if buy_match:
             return self._detected(Direction.BUY)
         if sell_match:
@@ -224,10 +241,10 @@ class ExtremeDetector:
         """Return deterministic references to the consumed result fields."""
         identifiers = (
             "context.reference_value",
-            "bollinger_bands.lower_band",
-            "bollinger_bands.upper_band",
+            EvidenceId.BOLLINGER_LOWER,
+            EvidenceId.BOLLINGER_UPPER,
         )
-        return identifiers + (("ema.values",) if ema_required else ())
+        return identifiers + ((EvidenceId.EMA_VALUES,) if ema_required else ())
 
 
 __all__ = [

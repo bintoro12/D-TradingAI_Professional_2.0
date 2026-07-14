@@ -10,16 +10,29 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import isfinite
 
-from src.analysis.bbma.detectors.momentum import (
+from src.analysis.bbma.contracts import (
+    BBMA_CONTRACT_VERSION,
+    BBMAContextIdentity,
+    BBMASignalPayload,
     Direction,
-    MomentumSignalPayload,
+    EvidenceId,
+    LegacyBBMASignalPayload,
+    ReasonCode,
     SignalState,
+    payload_contract_version,
+    validate_signal_contract,
 )
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
 
 
-class ReentrySignalPayload(MomentumSignalPayload):
+class LegacyReentrySignalPayload(LegacyBBMASignalPayload):
+    """Accept the Reentry extension from a pre-versioning payload."""
+
+    prior_state_id: str | None
+
+
+class ReentrySignalPayload(BBMASignalPayload):
     """Extend the established signal payload with its prior-state reference."""
 
     prior_state_id: str | None
@@ -78,6 +91,7 @@ class ReentryContext:
     prior_direction: Direction | None
     prior_state_id: str | None
     prior_context_age: int | None
+    identity: BBMAContextIdentity | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,18 +104,16 @@ class ReentrySignal:
     evidence_ids: tuple[str, ...]
     prior_state_id: str | None
     reasons: tuple[str, ...] = ()
+    contract_version: str = BBMA_CONTRACT_VERSION
 
     def __post_init__(self) -> None:
         """Enforce established signal and Reentry reference invariants."""
-        if self.state is SignalState.DETECTED and self.direction is Direction.NEUTRAL:
-            raise ValueError("detected Reentry signals require a direction.")
-        if (
-            self.state is not SignalState.DETECTED
-            and self.direction is not Direction.NEUTRAL
-        ):
-            raise ValueError("non-detected Reentry signals require neutral direction.")
-        if not self.rule_ids:
-            raise ValueError("Reentry signals require a rule identifier.")
+        validate_signal_contract(
+            contract_version=self.contract_version,
+            state=self.state,
+            direction=self.direction,
+            rule_ids=self.rule_ids,
+        )
         if self.state is SignalState.DETECTED and not self.prior_state_id:
             raise ValueError(
                 "detected Reentry signals require a prior-state reference."
@@ -110,6 +122,7 @@ class ReentrySignal:
     def to_dict(self) -> ReentrySignalPayload:
         """Serialize to the established fields plus the prior-state reference."""
         return {
+            "contract_version": self.contract_version,
             "state": self.state.value,
             "direction": self.direction.value,
             "rule_ids": list(self.rule_ids),
@@ -119,7 +132,9 @@ class ReentrySignal:
         }
 
     @classmethod
-    def from_dict(cls, payload: ReentrySignalPayload) -> ReentrySignal:
+    def from_dict(
+        cls, payload: ReentrySignalPayload | LegacyReentrySignalPayload
+    ) -> ReentrySignal:
         """Deserialize a payload while reapplying all invariants."""
         return cls(
             state=SignalState(payload["state"]),
@@ -128,6 +143,7 @@ class ReentrySignal:
             evidence_ids=tuple(payload["evidence_ids"]),
             prior_state_id=payload["prior_state_id"],
             reasons=tuple(payload["reasons"]),
+            contract_version=payload_contract_version(payload),
         )
 
 
@@ -152,7 +168,9 @@ class ReentryDetector:
         if context.prior_direction is None or not context.prior_state_id:
             return self._unavailable("MISSING_PRIOR_STATE")
         if context.prior_direction is Direction.NEUTRAL:
-            return self._unavailable("DIRECTION_CONFLICT", context.prior_state_id)
+            return self._unavailable(
+                ReasonCode.DIRECTION_CONFLICT, context.prior_state_id
+            )
         if context.prior_context_age is None or context.prior_context_age < 0:
             return self._unavailable("INVALID_PRIOR_CONTEXT_AGE")
         if context.prior_context_age > self.config.maximum_context_age:
@@ -160,36 +178,45 @@ class ReentryDetector:
 
         candle = (context.open, context.high, context.low, context.close)
         if not all(isinstance(value, float) and isfinite(value) for value in candle):
-            return self._unavailable("INVALID_CANDLE_VALUE", context.prior_state_id)
+            return self._unavailable(
+                ReasonCode.INVALID_CANDLE_VALUE, context.prior_state_id
+            )
         if context.high < context.low:
-            return self._unavailable("INVALID_CANDLE_RANGE", context.prior_state_id)
+            return self._unavailable(
+                ReasonCode.INVALID_CANDLE_RANGE, context.prior_state_id
+            )
         if not context.low <= context.open <= context.high or not (
             context.low <= context.close <= context.high
         ):
-            return self._unavailable("INVALID_CANDLE_ORDER", context.prior_state_id)
+            return self._unavailable(
+                ReasonCode.INVALID_CANDLE_ORDER, context.prior_state_id
+            )
         candle_range = context.high - context.low
         if candle_range == 0.0:
-            return self._unavailable("ZERO_CANDLE_RANGE", context.prior_state_id)
+            return self._unavailable(
+                ReasonCode.ZERO_CANDLE_RANGE, context.prior_state_id
+            )
 
         bands = self._bands(context.bollinger_bands)
         if bands is None:
             return self._unavailable(
-                "MISSING_OR_INVALID_BOLLINGER_RESULT", context.prior_state_id
+                ReasonCode.MISSING_OR_INVALID_BOLLINGER_RESULT,
+                context.prior_state_id,
             )
         lower_band, middle_band, upper_band = bands
         if not lower_band <= middle_band <= upper_band:
             return self._unavailable(
-                "INVALID_BOLLINGER_BAND_ORDER", context.prior_state_id
+                ReasonCode.INVALID_BOLLINGER_BAND_ORDER, context.prior_state_id
             )
         ema_value = self._result_value(context.ema)
         if ema_value is None:
             return self._unavailable(
-                "MISSING_OR_INVALID_EMA_RESULT", context.prior_state_id
+                ReasonCode.MISSING_OR_INVALID_EMA_RESULT, context.prior_state_id
             )
 
         body_ratio = abs(context.close - context.open) / candle_range
         if body_ratio <= self.config.doji_ratio:
-            return self._not_detected(context, "DOJI_CANDLE")
+            return self._not_detected(context, ReasonCode.DOJI_CANDLE)
         if body_ratio < self.config.minimum_body_ratio:
             return self._not_detected(context, "NO_REENTRY_CONFIRMATION")
 
@@ -221,7 +248,9 @@ class ReentryDetector:
         bullish = bullish_context and bullish_touch and bullish_confirmation
         bearish = bearish_context and bearish_touch and bearish_confirmation
         if bullish and bearish:
-            return self._unavailable("DIRECTION_CONFLICT", context.prior_state_id)
+            return self._unavailable(
+                ReasonCode.DIRECTION_CONFLICT, context.prior_state_id
+            )
         if bullish:
             return self._detected(context, Direction.BUY)
         if bearish:
@@ -280,14 +309,14 @@ class ReentryDetector:
             "prior_state.id",
             "prior_state.direction",
             "prior_state.age",
-            "candle.open",
-            "candle.high",
-            "candle.low",
-            "candle.close",
-            "bollinger_bands.lower_band",
-            "bollinger_bands.middle_band",
-            "bollinger_bands.upper_band",
-            "ema.values",
+            EvidenceId.CANDLE_OPEN,
+            EvidenceId.CANDLE_HIGH,
+            EvidenceId.CANDLE_LOW,
+            EvidenceId.CANDLE_CLOSE,
+            EvidenceId.BOLLINGER_LOWER,
+            EvidenceId.BOLLINGER_MIDDLE,
+            EvidenceId.BOLLINGER_UPPER,
+            EvidenceId.EMA_VALUES,
         )
 
     @staticmethod

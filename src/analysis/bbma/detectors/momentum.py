@@ -8,38 +8,25 @@ produce a score.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
 from math import isfinite
-from typing import TypedDict
 
+from src.analysis.bbma.contracts import (
+    BBMA_CONTRACT_VERSION,
+    BBMAContextIdentity,
+    BBMASignalPayload,
+    Direction,
+    EvidenceId,
+    LegacyBBMASignalPayload,
+    ReasonCode,
+    SignalState,
+    payload_contract_version,
+    validate_signal_contract,
+)
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
 
-
-class Direction(StrEnum):
-    """Represent the directional interpretation of a momentum setup."""
-
-    BUY = "buy"
-    SELL = "sell"
-    NEUTRAL = "neutral"
-
-
-class SignalState(StrEnum):
-    """Represent the availability and detection state of one setup."""
-
-    DETECTED = "detected"
-    NOT_DETECTED = "not_detected"
-    UNAVAILABLE = "unavailable"
-
-
-class MomentumSignalPayload(TypedDict):
-    """Define the JSON-compatible payload for a momentum signal."""
-
-    state: str
-    direction: str
-    rule_ids: list[str]
-    evidence_ids: list[str]
-    reasons: list[str]
+type MomentumSignalPayload = BBMASignalPayload
+type LegacyMomentumSignalPayload = LegacyBBMASignalPayload
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,6 +78,7 @@ class MomentumContext:
     momentum: IndicatorResult | None
     bollinger_bands: BollingerBandsResult | None
     ema: IndicatorResult | None = None
+    identity: BBMAContextIdentity | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,24 +98,21 @@ class MomentumSignal:
     rule_ids: tuple[str, ...]
     evidence_ids: tuple[str, ...]
     reasons: tuple[str, ...] = ()
+    contract_version: str = BBMA_CONTRACT_VERSION
 
     def __post_init__(self) -> None:
         """Enforce immutable signal-contract invariants."""
-        if self.state is SignalState.DETECTED and self.direction is Direction.NEUTRAL:
-            raise ValueError(
-                "detected Momentum signals require a non-neutral direction."
-            )
-        if (
-            self.state is not SignalState.DETECTED
-            and self.direction is not Direction.NEUTRAL
-        ):
-            raise ValueError("non-detected Momentum signals require neutral direction.")
-        if not self.rule_ids:
-            raise ValueError("Momentum signals require at least one rule identifier.")
+        validate_signal_contract(
+            contract_version=self.contract_version,
+            state=self.state,
+            direction=self.direction,
+            rule_ids=self.rule_ids,
+        )
 
     def to_dict(self) -> MomentumSignalPayload:
         """Serialize the stable signal contract to JSON-compatible primitives."""
         return {
+            "contract_version": self.contract_version,
             "state": self.state.value,
             "direction": self.direction.value,
             "rule_ids": list(self.rule_ids),
@@ -136,7 +121,9 @@ class MomentumSignal:
         }
 
     @classmethod
-    def from_dict(cls, payload: MomentumSignalPayload) -> MomentumSignal:
+    def from_dict(
+        cls, payload: MomentumSignalPayload | LegacyMomentumSignalPayload
+    ) -> MomentumSignal:
         """Deserialize a signal payload while reapplying all invariants."""
         return cls(
             state=SignalState(payload["state"]),
@@ -144,6 +131,7 @@ class MomentumSignal:
             rule_ids=tuple(payload["rule_ids"]),
             evidence_ids=tuple(payload["evidence_ids"]),
             reasons=tuple(payload["reasons"]),
+            contract_version=payload_contract_version(payload),
         )
 
 
@@ -202,7 +190,7 @@ class MomentumDetector:
             and bearish_confirmation
         )
         if bullish and bearish:
-            return self._unavailable("DIRECTION_CONFLICT")
+            return self._unavailable(ReasonCode.DIRECTION_CONFLICT)
         if bullish:
             return self._detected(Direction.BUY)
         if bearish:
@@ -243,7 +231,7 @@ class MomentumDetector:
         """Return deterministic references to consumed result fields."""
         identifiers = ("momentum.values",)
         if self.config.require_ema_confirmation:
-            return identifiers + ("bollinger_bands.middle_band", "ema.values")
+            return identifiers + (EvidenceId.BOLLINGER_MIDDLE, EvidenceId.EMA_VALUES)
         return identifiers
 
     @staticmethod
