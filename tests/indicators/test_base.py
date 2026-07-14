@@ -283,3 +283,49 @@ def test_invalid_result_is_rejected() -> None:
     """The result-validation stage rejects non-result values at runtime."""
     with pytest.raises(IndicatorCalculationError, match="IndicatorResult"):
         DummyIndicator._validate_result(cast(IndicatorResult, object()))
+
+
+def test_calculate_batch_empty(indicator: DummyIndicator) -> None:
+    """An empty calculation batch returns an empty immutable result sequence."""
+    assert indicator.calculate_batch(()) == ()
+
+
+def test_update_batch_empty(indicator: DummyIndicator) -> None:
+    """An empty streaming batch leaves the retained stream empty."""
+    assert indicator.update_batch(()) == ()
+    assert indicator.stream_inputs == ()
+    assert indicator.stream_size == 0
+
+
+def test_close_then_calculate_reinitializes(indicator: DummyIndicator) -> None:
+    """Closing clears cached state and the next calculation initializes again."""
+    first = indicator.calculate(8)
+    indicator.close()
+
+    assert indicator.cache.count == 0
+
+    second = indicator.calculate(8)
+
+    assert second.values == first.values
+    assert indicator.calculation_count == 2
+    assert indicator.cache.count == 1
+    assert indicator.events.count("initialize") == 2
+
+
+def test_reset_clears_stream_before_next_update(indicator: DummyIndicator) -> None:
+    """Reset removes prior stream input before the next streaming update."""
+    indicator.update(1)
+    indicator.reset()
+    indicator.update(2)
+
+    assert indicator.stream_inputs == (2,)
+    assert indicator.stream_size == 1
+
+
+def test_call_uses_cache(indicator: DummyIndicator) -> None:
+    """Repeated calls use the same cached calculation result."""
+    first = indicator(10)
+    second = indicator(10)
+
+    assert second is first
+    assert indicator.calculation_count == 1
