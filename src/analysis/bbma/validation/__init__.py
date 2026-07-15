@@ -10,6 +10,7 @@ from .conflict_policy import ConflictMode, ConflictPolicy
 from .conflict_resolver import ConflictResolver
 from .context_validator import ContextValidator
 from .contract_validator import ContractValidator
+from .orchestrator import ValidationOrchestrator
 from .policy import (
     ConfirmationPolicy,
     OptionalEvidencePolicy,
@@ -34,6 +35,7 @@ __all__ = [
     "SignalValidator",
     "ValidationCode",
     "ValidationFinding",
+    "ValidationOrchestrator",
     "ValidationPolicy",
     "ValidationResult",
     "ValidationSeverity",
