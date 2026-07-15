@@ -12,6 +12,7 @@ from .exceptions import (
     InvalidDetectorContractError,
     InvalidExecutionResultError,
 )
+from .pair_generator import DetectorPairGenerator
 
 __all__ = [
     "ConfluenceError",
@@ -20,6 +21,7 @@ __all__ = [
     "DetectorConfluence",
     "DetectorConfluenceEngine",
     "DetectorPair",
+    "DetectorPairGenerator",
     "InvalidDetectorContractError",
     "InvalidExecutionResultError",
 ]

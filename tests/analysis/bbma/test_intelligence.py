@@ -314,6 +314,7 @@ def test_public_api_contains_required_symbols_without_exporting_graph() -> None:
         "DetectorConfluence",
         "DetectorConfluenceEngine",
         "DetectorPair",
+        "DetectorPairGenerator",
         "InvalidDetectorContractError",
         "InvalidExecutionResultError",
     }
