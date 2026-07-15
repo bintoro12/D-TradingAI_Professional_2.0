@@ -23,6 +23,10 @@ dist/
 htmlcov/
 .pytest_cache/
 
+# Pytest temporary directories
+.pytest*/
+.codex-pytest-tmp/
+
 # Static Analysis
 .mypy_cache/
 .ruff_cache/
