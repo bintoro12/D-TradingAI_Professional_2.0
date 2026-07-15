@@ -8,6 +8,27 @@ from dataclasses import dataclass
 from src.analysis.bbma.detector_registry import BBMADetectorId
 
 
+@dataclass(frozen=True, slots=True)
+class DetectorPair:
+    """Represent one unique unordered pair of stable detector identities."""
+
+    first: BBMADetectorId
+    second: BBMADetectorId
+
+    def __post_init__(self) -> None:
+        """Validate and store both identities in canonical value order."""
+        if not isinstance(self.first, BBMADetectorId):
+            raise TypeError("first must be a BBMADetectorId value.")
+        if not isinstance(self.second, BBMADetectorId):
+            raise TypeError("second must be a BBMADetectorId value.")
+        if self.first == self.second:
+            raise ValueError("DetectorPair members must identify different detectors.")
+        if self.first.value > self.second.value:
+            first = self.first
+            object.__setattr__(self, "first", self.second)
+            object.__setattr__(self, "second", first)
+
+
 def _detector_ids(values: object) -> tuple[BBMADetectorId, ...]:
     """Normalize a detector-identity collection deterministically."""
     if isinstance(values, (str, bytes)) or not isinstance(values, Iterable):
@@ -115,4 +136,9 @@ class DetectorConfluence:
         object.__setattr__(self, "conflicts", _conflicts(conflicts))
 
 
-__all__ = ["DetectorAgreement", "DetectorConflict", "DetectorConfluence"]
+__all__ = [
+    "DetectorAgreement",
+    "DetectorConflict",
+    "DetectorConfluence",
+    "DetectorPair",
+]

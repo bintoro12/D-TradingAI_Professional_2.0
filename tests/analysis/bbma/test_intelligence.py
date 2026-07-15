@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 from dataclasses import FrozenInstanceError
 from importlib.util import find_spec, resolve_name
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ from src.analysis.bbma.intelligence import (
     DetectorConflict,
     DetectorConfluence,
     DetectorConfluenceEngine,
+    DetectorPair,
     InvalidDetectorContractError,
     InvalidExecutionResultError,
 )
@@ -135,6 +137,58 @@ def test_empty_public_contracts_are_frozen_slotted_hashable_and_deterministic() 
         assert not hasattr(contract, "__dict__")
     with pytest.raises(FrozenInstanceError):
         agreement.detector_ids = ()
+
+
+def test_detector_pair_is_frozen_slotted_hashable_and_canonical() -> None:
+    pair = DetectorPair(BBMADetectorId.REENTRY, BBMADetectorId.EXTREME)
+    reversed_pair = DetectorPair(BBMADetectorId.EXTREME, BBMADetectorId.REENTRY)
+    assert pair == reversed_pair
+    assert (pair.first, pair.second) == (
+        BBMADetectorId.EXTREME,
+        BBMADetectorId.REENTRY,
+    )
+    assert hash(pair) == hash(reversed_pair)
+    assert len({pair, reversed_pair}) == 1
+    assert {pair: "relationship"}[reversed_pair] == "relationship"
+    assert not hasattr(pair, "__dict__")
+    with pytest.raises(FrozenInstanceError):
+        pair.first = BBMADetectorId.MHV
+
+
+def test_detector_pair_accepts_every_distinct_supported_identity_pair() -> None:
+    supported_pairs = tuple(combinations(BBMADetectorId, 2))
+    pairs = tuple(DetectorPair(first, second) for first, second in supported_pairs)
+    assert len(pairs) == len(supported_pairs)
+    assert all(pair.first.value < pair.second.value for pair in pairs)
+    assert len(set(pairs)) == len(pairs)
+
+
+@pytest.mark.parametrize("identifier", list(BBMADetectorId))
+def test_detector_pair_rejects_every_self_pair(identifier: BBMADetectorId) -> None:
+    with pytest.raises(ValueError, match="must identify different detectors"):
+        DetectorPair(identifier, identifier)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "message"),
+    [
+        ("EXTREME", BBMADetectorId.MHV, "first must be"),
+        (BBMADetectorId.MHV, "REENTRY", "second must be"),
+    ],
+)
+def test_detector_pair_rejects_foreign_identity_values(
+    first: object, second: object, message: str
+) -> None:
+    with pytest.raises(TypeError, match=message):
+        DetectorPair(first, second)
+
+
+def test_detector_pair_does_not_change_existing_confluence_contracts() -> None:
+    agreement = DetectorAgreement((BBMADetectorId.EXTREME,))
+    conflict = DetectorConflict((BBMADetectorId.MHV,))
+    confluence = DetectorConfluence((agreement,), (conflict,))
+    assert confluence.agreements == (agreement,)
+    assert confluence.conflicts == (conflict,)
 
 
 def test_contracts_detach_and_canonically_order_mutable_inputs() -> None:
@@ -259,6 +313,7 @@ def test_public_api_contains_required_symbols_without_exporting_graph() -> None:
         "DetectorConflict",
         "DetectorConfluence",
         "DetectorConfluenceEngine",
+        "DetectorPair",
         "InvalidDetectorContractError",
         "InvalidExecutionResultError",
     }
