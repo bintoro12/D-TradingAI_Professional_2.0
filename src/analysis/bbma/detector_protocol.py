@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from typing import Protocol, TypeVar, runtime_checkable
 
-from src.analysis.bbma.contracts import BBMASignal, Direction
+from src.analysis.bbma.contracts import Direction
+from src.analysis.bbma.detector_result import BBMADetectorResult
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
 
@@ -71,7 +72,7 @@ class ReentryDetectorContext(MHVDetectorContext, Protocol):
 
 
 ContextT_contra = TypeVar("ContextT_contra", contravariant=True)
-SignalT_co = TypeVar("SignalT_co", bound=BBMASignal, covariant=True)
+SignalT_co = TypeVar("SignalT_co", bound=BBMADetectorResult, covariant=True)
 
 
 @runtime_checkable
