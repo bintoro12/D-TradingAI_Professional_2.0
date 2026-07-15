@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
+from enum import StrEnum
 
 from src.analysis.bbma.detector_registry import BBMADetectorId
 
@@ -27,6 +28,28 @@ class DetectorPair:
             first = self.first
             object.__setattr__(self, "first", self.second)
             object.__setattr__(self, "second", first)
+
+
+class RelationshipKind(StrEnum):
+    """Identify the two supported structural relationship kinds."""
+
+    AGREEMENT = "agreement"
+    CONFLICT = "conflict"
+
+
+@dataclass(frozen=True, slots=True)
+class DetectorRelationship:
+    """Associate one detector pair with one structural relationship kind."""
+
+    pair: DetectorPair
+    kind: RelationshipKind
+
+    def __post_init__(self) -> None:
+        """Reject malformed relationship construction immediately."""
+        if not isinstance(self.pair, DetectorPair):
+            raise TypeError("pair must be a DetectorPair.")
+        if not isinstance(self.kind, RelationshipKind):
+            raise TypeError("kind must be a RelationshipKind.")
 
 
 def _detector_ids(values: object) -> tuple[BBMADetectorId, ...]:
@@ -141,4 +164,6 @@ __all__ = [
     "DetectorConflict",
     "DetectorConfluence",
     "DetectorPair",
+    "DetectorRelationship",
+    "RelationshipKind",
 ]

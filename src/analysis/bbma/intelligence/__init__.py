@@ -5,6 +5,8 @@ from .contracts import (
     DetectorConflict,
     DetectorConfluence,
     DetectorPair,
+    DetectorRelationship,
+    RelationshipKind,
 )
 from .engine import DetectorConfluenceEngine
 from .exceptions import (
@@ -22,6 +24,8 @@ __all__ = [
     "DetectorConfluenceEngine",
     "DetectorPair",
     "DetectorPairGenerator",
+    "DetectorRelationship",
     "InvalidDetectorContractError",
     "InvalidExecutionResultError",
+    "RelationshipKind",
 ]
