@@ -19,6 +19,7 @@ from .exceptions import (
 from .pair_evidence import DetectorPairEvidence, DetectorPairEvidenceFactory
 from .pair_generator import DetectorPairGenerator
 from .relationship_classifier import RelationshipClassifier, RelationshipRule
+from .relationship_rules import RelationshipRuleRegistry, RelationshipRuleSet
 
 __all__ = [
     "ConfluenceError",
@@ -37,5 +38,7 @@ __all__ = [
     "RelationshipClassificationError",
     "RelationshipClassifier",
     "RelationshipRule",
+    "RelationshipRuleRegistry",
+    "RelationshipRuleSet",
     "RelationshipKind",
 ]
