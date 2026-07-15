@@ -11,9 +11,11 @@ from .contracts import (
 from .engine import DetectorConfluenceEngine
 from .exceptions import (
     ConfluenceError,
+    DetectorPairEvidenceError,
     InvalidDetectorContractError,
     InvalidExecutionResultError,
 )
+from .pair_evidence import DetectorPairEvidence, DetectorPairEvidenceFactory
 from .pair_generator import DetectorPairGenerator
 
 __all__ = [
@@ -23,6 +25,9 @@ __all__ = [
     "DetectorConfluence",
     "DetectorConfluenceEngine",
     "DetectorPair",
+    "DetectorPairEvidence",
+    "DetectorPairEvidenceError",
+    "DetectorPairEvidenceFactory",
     "DetectorPairGenerator",
     "DetectorRelationship",
     "InvalidDetectorContractError",

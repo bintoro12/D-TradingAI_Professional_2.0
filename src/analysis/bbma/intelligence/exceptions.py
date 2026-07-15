@@ -21,8 +21,15 @@ class InvalidDetectorContractError(ConfluenceError):
     default_message = "Invalid BBMA detector contract"
 
 
+class DetectorPairEvidenceError(ConfluenceError):
+    """Report unavailable or ambiguous detector-pair evidence."""
+
+    default_message = "Invalid BBMA detector-pair evidence"
+
+
 __all__ = [
     "ConfluenceError",
+    "DetectorPairEvidenceError",
     "InvalidDetectorContractError",
     "InvalidExecutionResultError",
 ]
