@@ -27,9 +27,16 @@ class DetectorPairEvidenceError(ConfluenceError):
     default_message = "Invalid BBMA detector-pair evidence"
 
 
+class RelationshipClassificationError(ConfluenceError):
+    """Report that no configured relationship rule matched the evidence."""
+
+    default_message = "No relationship rule classified the detector pair"
+
+
 __all__ = [
     "ConfluenceError",
     "DetectorPairEvidenceError",
     "InvalidDetectorContractError",
     "InvalidExecutionResultError",
+    "RelationshipClassificationError",
 ]

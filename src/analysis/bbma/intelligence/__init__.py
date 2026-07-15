@@ -14,9 +14,11 @@ from .exceptions import (
     DetectorPairEvidenceError,
     InvalidDetectorContractError,
     InvalidExecutionResultError,
+    RelationshipClassificationError,
 )
 from .pair_evidence import DetectorPairEvidence, DetectorPairEvidenceFactory
 from .pair_generator import DetectorPairGenerator
+from .relationship_classifier import RelationshipClassifier, RelationshipRule
 
 __all__ = [
     "ConfluenceError",
@@ -32,5 +34,8 @@ __all__ = [
     "DetectorRelationship",
     "InvalidDetectorContractError",
     "InvalidExecutionResultError",
+    "RelationshipClassificationError",
+    "RelationshipClassifier",
+    "RelationshipRule",
     "RelationshipKind",
 ]
