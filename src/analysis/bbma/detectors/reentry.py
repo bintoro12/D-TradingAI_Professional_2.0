@@ -22,6 +22,7 @@ from src.analysis.bbma.contracts import (
     payload_contract_version,
     validate_signal_contract,
 )
+from src.analysis.bbma.detector_protocol import ReentryDetectorContext
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
 
@@ -159,7 +160,7 @@ class ReentryDetector:
         """Return the immutable Reentry configuration."""
         return self._config
 
-    def detect(self, context: ReentryContext) -> ReentrySignal:
+    def detect(self, context: ReentryDetectorContext) -> ReentrySignal:
         """Evaluate a completed candle against supplied context and confirmation."""
         if not self.config.enabled:
             return self._unavailable("REENTRY_DISABLED")
@@ -266,7 +267,7 @@ class ReentryDetector:
         return f"ReentryDetector(rule_set_id={self.config.rule_set_id!r})"
 
     def _detected(
-        self, context: ReentryContext, direction: Direction
+        self, context: ReentryDetectorContext, direction: Direction
     ) -> ReentrySignal:
         """Build a detected signal with its explicit prior-state reference."""
         return ReentrySignal(
@@ -278,7 +279,9 @@ class ReentryDetector:
             reasons=("REENTRY_DETECTED",),
         )
 
-    def _not_detected(self, context: ReentryContext, reason: str) -> ReentrySignal:
+    def _not_detected(
+        self, context: ReentryDetectorContext, reason: str
+    ) -> ReentrySignal:
         """Build an available neutral result with stable evidence."""
         return ReentrySignal(
             state=SignalState.NOT_DETECTED,

@@ -22,6 +22,7 @@ from src.analysis.bbma.contracts import (
     payload_contract_version,
     validate_signal_contract,
 )
+from src.analysis.bbma.detector_protocol import ExtremeDetectorContext
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
 
@@ -152,7 +153,7 @@ class ExtremeDetector:
         """Return the immutable detection configuration."""
         return self._config
 
-    def detect(self, context: ExtremeContext) -> ExtremeSignal:
+    def detect(self, context: ExtremeDetectorContext) -> ExtremeSignal:
         """Evaluate one completed BBMA context.
 
         Args:

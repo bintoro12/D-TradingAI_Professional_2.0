@@ -22,6 +22,7 @@ from src.analysis.bbma.contracts import (
     payload_contract_version,
     validate_signal_contract,
 )
+from src.analysis.bbma.detector_protocol import MomentumDetectorContext
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
 
@@ -154,7 +155,7 @@ class MomentumDetector:
         """Return the immutable momentum detection configuration."""
         return self._config
 
-    def detect(self, context: MomentumContext) -> MomentumSignal:
+    def detect(self, context: MomentumDetectorContext) -> MomentumSignal:
         """Evaluate one completed indicator-result context.
 
         Args:

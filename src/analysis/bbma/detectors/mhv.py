@@ -22,6 +22,7 @@ from src.analysis.bbma.contracts import (
     payload_contract_version,
     validate_signal_contract,
 )
+from src.analysis.bbma.detector_protocol import MHVDetectorContext
 from src.indicators.result import IndicatorResult
 from src.indicators.volatility.bollinger import BollingerBandsResult
 
@@ -152,7 +153,7 @@ class MHVDetector:
         """Return the immutable MHV configuration."""
         return self._config
 
-    def detect(self, context: MHVContext) -> MHVSignal:
+    def detect(self, context: MHVDetectorContext) -> MHVSignal:
         """Evaluate one completed candle and its aligned indicator results."""
         if not self.config.enabled:
             return self._unavailable("MHV_DISABLED")
