@@ -9,9 +9,27 @@ from unittest.mock import patch
 import pytest
 
 from src.analysis.bbma.context import BBMAContext, CompletedCandle
-from src.analysis.bbma.contracts import BBMAContextIdentity, Direction
-from src.analysis.bbma.detector_registry import BBMADetectorRegistry
+from src.analysis.bbma.contracts import BBMAContextIdentity, Direction, SignalState
+from src.analysis.bbma.detector_registry import (
+    BBMADetectorId,
+    BBMADetectorRegistry,
+    BBMADetectorRegistryEntry,
+)
+from src.analysis.bbma.detectors.extreme import (
+    ExtremeDetector,
+    ExtremeDetectorConfig,
+)
+from src.analysis.bbma.detectors.momentum import (
+    MomentumDetector,
+    MomentumDetectorConfig,
+    MomentumSignal,
+)
 from src.analysis.bbma.engine import BBMAEngine
+from src.analysis.bbma.execution_policy import (
+    BBMAExecutionPolicy,
+    BBMAFailureMode,
+    BBMAPolicyExecutionResult,
+)
 from src.analysis.bbma.orchestrator import (
     BBMADetectorOrchestrator,
     BBMAOrchestrationResult,
@@ -38,6 +56,24 @@ def _context() -> BBMAContext:
 
 def _orchestrator() -> BBMADetectorOrchestrator:
     return BBMADetectorOrchestrator(BBMADetectorRegistry(()))
+
+
+def _failing_orchestrator() -> BBMADetectorOrchestrator:
+    registry = BBMADetectorRegistry(
+        (
+            BBMADetectorRegistryEntry(
+                BBMADetectorId.EXTREME,
+                ExtremeDetector(ExtremeDetectorConfig("extreme-v1")),
+            ),
+            BBMADetectorRegistryEntry(
+                BBMADetectorId.MOMENTUM,
+                MomentumDetector(
+                    MomentumDetectorConfig("momentum-v1", 2.0, 2.0)
+                ),
+            ),
+        )
+    )
+    return BBMADetectorOrchestrator(registry)
 
 
 def test_engine_construction_is_frozen_slotted_and_preserves_delegate() -> None:
@@ -135,3 +171,61 @@ def test_repeated_empty_analysis_is_deterministic() -> None:
         prior_context_age=None,
     )
     assert first == second
+
+
+def test_explicit_fail_fast_policy_preserves_existing_failure_behavior() -> None:
+    orchestrator = _failing_orchestrator()
+    engine = BBMAEngine(
+        orchestrator,
+        BBMAExecutionPolicy(failure_mode=BBMAFailureMode.FAIL_FAST),
+    )
+    with (
+        patch.object(ExtremeDetector, "detect", side_effect=RuntimeError("failed")),
+        patch.object(MomentumDetector, "detect") as momentum,
+        pytest.raises(RuntimeError, match="failed"),
+    ):
+        engine.analyze(
+            _context(),
+            prior_direction=None,
+            prior_state_id=None,
+            prior_context_age=None,
+        )
+    momentum.assert_not_called()
+
+
+def test_continue_policy_records_failure_and_preserves_later_result_identity() -> None:
+    orchestrator = _failing_orchestrator()
+    policy = BBMAExecutionPolicy(failure_mode=BBMAFailureMode.CONTINUE)
+    engine = BBMAEngine(orchestrator, policy)
+    momentum_result = MomentumSignal(
+        state=SignalState.NOT_DETECTED,
+        direction=Direction.NEUTRAL,
+        rule_ids=("momentum-v1",),
+        evidence_ids=("momentum.values",),
+        reasons=("NO_MOMENTUM",),
+    )
+    context = _context()
+    context_repr = repr(context)
+    registry_entries = tuple(orchestrator.registry)
+
+    with (
+        patch.object(ExtremeDetector, "detect", side_effect=RuntimeError("failed")),
+        patch.object(MomentumDetector, "detect", return_value=momentum_result),
+    ):
+        result = engine.analyze(
+            context,
+            prior_direction=None,
+            prior_state_id=None,
+            prior_context_age=None,
+        )
+
+    assert isinstance(result, BBMAPolicyExecutionResult)
+    assert tuple(outcome.identifier for outcome in result.outcomes) == (
+        BBMADetectorId.EXTREME,
+        BBMADetectorId.MOMENTUM,
+    )
+    assert result.outcomes[0].failure is not None
+    assert result.outcomes[1].execution is not None
+    assert result.outcomes[1].execution.result is momentum_result
+    assert repr(context) == context_repr
+    assert tuple(orchestrator.registry) == registry_entries

@@ -18,6 +18,12 @@ from src.analysis.bbma.detectors.extreme import ExtremeDetector
 from src.analysis.bbma.detectors.mhv import MHVDetector
 from src.analysis.bbma.detectors.momentum import MomentumDetector
 from src.analysis.bbma.detectors.reentry import ReentryDetector
+from src.analysis.bbma.execution_policy import (
+    BBMAExecutionFailure,
+    BBMAExecutionOutcome,
+    BBMAExecutionPolicy,
+    BBMAPolicyExecutionResult,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -92,6 +98,43 @@ class BBMADetectorOrchestrator:
             self._execute(entry, views) for entry in self.registry
         )
         return BBMAOrchestrationResult(executions)
+
+    def orchestrate_with_policy(
+        self,
+        context: BBMAContext,
+        *,
+        policy: BBMAExecutionPolicy,
+        prior_direction: Direction | None,
+        prior_state_id: str | None,
+        prior_context_age: int | None,
+    ) -> BBMAPolicyExecutionResult:
+        """Execute sequentially and apply only the configured failure handling."""
+        if not isinstance(context, BBMAContext):
+            raise TypeError("context must be a BBMAContext.")
+        if not isinstance(policy, BBMAExecutionPolicy):
+            raise TypeError("policy must be a BBMAExecutionPolicy.")
+        views = BBMADetectorContextViews.from_context(
+            context,
+            prior_direction=prior_direction,
+            prior_state_id=prior_state_id,
+            prior_context_age=prior_context_age,
+        )
+        outcomes: list[BBMAExecutionOutcome] = []
+        for entry in self.registry:
+            try:
+                execution = self._execute(entry, views)
+            except Exception as error:
+                if not policy.should_continue_after_failure():
+                    raise
+                failure = BBMAExecutionFailure(
+                    entry.identifier,
+                    "DETECTOR_EXECUTION_FAILURE",
+                    str(error) or "detector execution failed",
+                )
+                outcomes.append(BBMAExecutionOutcome.failed(failure))
+            else:
+                outcomes.append(BBMAExecutionOutcome.succeeded(execution))
+        return BBMAPolicyExecutionResult(tuple(outcomes))
 
     @staticmethod
     def _execute(

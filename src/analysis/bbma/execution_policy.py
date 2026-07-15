@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from src.analysis.bbma.detector_registry import BBMADetectorId
-from src.analysis.bbma.orchestrator import BBMADetectorExecution
+
+if TYPE_CHECKING:
+    from src.analysis.bbma.orchestrator import BBMADetectorExecution
 
 
 class BBMAExecutionMode(StrEnum):
@@ -53,6 +56,8 @@ class BBMAExecutionOutcome:
 
     def __post_init__(self) -> None:
         """Require one and only one typed outcome partition."""
+        from src.analysis.bbma.orchestrator import BBMADetectorExecution
+
         if self.execution is not None and not isinstance(
             self.execution, BBMADetectorExecution
         ):
@@ -73,6 +78,31 @@ class BBMAExecutionOutcome:
     def failed(cls, failure: BBMAExecutionFailure) -> BBMAExecutionOutcome:
         """Wrap one stable failure record without interpreting it."""
         return cls(failure=failure)
+
+    @property
+    def identifier(self) -> BBMADetectorId:
+        """Return the identifier of either outcome partition."""
+        if self.execution is not None:
+            return self.execution.identifier
+        if self.failure is None:
+            raise RuntimeError("validated outcome has no partition.")
+        return self.failure.identifier
+
+
+@dataclass(frozen=True, slots=True)
+class BBMAPolicyExecutionResult:
+    """Contain policy outcomes in unchanged registry execution order."""
+
+    outcomes: tuple[BBMAExecutionOutcome, ...]
+
+    def __post_init__(self) -> None:
+        """Validate the immutable policy-result collection."""
+        if not isinstance(self.outcomes, tuple):
+            raise TypeError("outcomes must be a tuple.")
+        if not all(
+            isinstance(outcome, BBMAExecutionOutcome) for outcome in self.outcomes
+        ):
+            raise TypeError("outcomes must contain BBMAExecutionOutcome values.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,4 +130,5 @@ __all__ = [
     "BBMAExecutionOutcome",
     "BBMAExecutionPolicy",
     "BBMAFailureMode",
+    "BBMAPolicyExecutionResult",
 ]
