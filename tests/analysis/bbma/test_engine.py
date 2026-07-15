@@ -76,6 +76,26 @@ def _failing_orchestrator() -> BBMADetectorOrchestrator:
     return BBMADetectorOrchestrator(registry)
 
 
+def _typed_analyze(engine: BBMAEngine) -> BBMAOrchestrationResult:
+    """Prove the public fail-fast return contract without a cast."""
+    return engine.analyze(
+        _context(),
+        prior_direction=None,
+        prior_state_id=None,
+        prior_context_age=None,
+    )
+
+
+def _typed_execute(engine: BBMAEngine) -> BBMAPolicyExecutionResult:
+    """Prove the public policy-aware return contract without a cast."""
+    return engine.execute(
+        _context(),
+        prior_direction=None,
+        prior_state_id=None,
+        prior_context_age=None,
+    )
+
+
 def test_engine_construction_is_frozen_slotted_and_preserves_delegate() -> None:
     orchestrator = _orchestrator()
     engine = BBMAEngine(orchestrator)
@@ -173,6 +193,12 @@ def test_repeated_empty_analysis_is_deterministic() -> None:
     assert first == second
 
 
+def test_analyze_and_execute_have_single_static_return_contracts() -> None:
+    engine = BBMAEngine(_orchestrator())
+    assert _typed_analyze(engine) == BBMAOrchestrationResult(())
+    assert _typed_execute(engine) == BBMAPolicyExecutionResult(())
+
+
 def test_explicit_fail_fast_policy_preserves_existing_failure_behavior() -> None:
     orchestrator = _failing_orchestrator()
     engine = BBMAEngine(
@@ -185,6 +211,19 @@ def test_explicit_fail_fast_policy_preserves_existing_failure_behavior() -> None
         pytest.raises(RuntimeError, match="failed"),
     ):
         engine.analyze(
+            _context(),
+            prior_direction=None,
+            prior_state_id=None,
+            prior_context_age=None,
+        )
+    momentum.assert_not_called()
+
+    with (
+        patch.object(ExtremeDetector, "detect", side_effect=RuntimeError("failed")),
+        patch.object(MomentumDetector, "detect") as momentum,
+        pytest.raises(RuntimeError, match="failed"),
+    ):
+        engine.execute(
             _context(),
             prior_direction=None,
             prior_state_id=None,
@@ -212,7 +251,7 @@ def test_continue_policy_records_failure_and_preserves_later_result_identity() -
         patch.object(ExtremeDetector, "detect", side_effect=RuntimeError("failed")),
         patch.object(MomentumDetector, "detect", return_value=momentum_result),
     ):
-        result = engine.analyze(
+        result = engine.execute(
             context,
             prior_direction=None,
             prior_state_id=None,
@@ -229,3 +268,53 @@ def test_continue_policy_records_failure_and_preserves_later_result_identity() -
     assert result.outcomes[1].execution.result is momentum_result
     assert repr(context) == context_repr
     assert tuple(orchestrator.registry) == registry_entries
+
+
+def test_execute_forwards_policy_context_and_reentry_state_exactly() -> None:
+    orchestrator = _orchestrator()
+    policy = BBMAExecutionPolicy(failure_mode=BBMAFailureMode.CONTINUE)
+    engine = BBMAEngine(orchestrator, policy)
+    context = _context()
+    expected = BBMAPolicyExecutionResult(())
+
+    with patch.object(
+        BBMADetectorOrchestrator,
+        "orchestrate_with_policy",
+        autospec=True,
+        return_value=expected,
+    ) as execute:
+        result = engine.execute(
+            context,
+            prior_direction=Direction.SELL,
+            prior_state_id="extreme-sell-1",
+            prior_context_age=3,
+        )
+
+    execute.assert_called_once_with(
+        orchestrator,
+        context,
+        policy=policy,
+        prior_direction=Direction.SELL,
+        prior_state_id="extreme-sell-1",
+        prior_context_age=3,
+    )
+    assert result is expected
+
+
+def test_analyze_remains_fail_fast_when_engine_policy_is_continue() -> None:
+    engine = BBMAEngine(
+        _failing_orchestrator(),
+        BBMAExecutionPolicy(failure_mode=BBMAFailureMode.CONTINUE),
+    )
+    with (
+        patch.object(ExtremeDetector, "detect", side_effect=RuntimeError("failed")),
+        patch.object(MomentumDetector, "detect") as momentum,
+        pytest.raises(RuntimeError, match="failed"),
+    ):
+        engine.analyze(
+            _context(),
+            prior_direction=None,
+            prior_state_id=None,
+            prior_context_age=None,
+        )
+    momentum.assert_not_called()
